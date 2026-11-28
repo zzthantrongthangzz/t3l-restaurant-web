@@ -17,6 +17,7 @@
     <nav class="account-nav" aria-label="Điều hướng tài khoản">
       <th:block th:replace="~{account/fragments/navigation :: links(${active})}"></th:block>
     </nav>
+    <form th:replace="~{account/fragments/navigation :: signOut}"></form>
   </aside>
   <div class="sidebar-employee" th:fragment="employee" th:if="${sidebarEmployee != null}">
     <span th:replace="~{account/fragments/sidebar :: label(${sidebarEmployee.name}, ${sidebarEmployee.role})}"></span>

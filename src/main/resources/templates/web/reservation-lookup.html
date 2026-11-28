@@ -23,7 +23,8 @@
       <div th:class="${reservation != null ? 'booking-detail-container' : 'home-container'}">
         <div class="account-content" id="account-content" tabindex="-1" th:remove="${ownedBooking == true ? 'none' : 'tag'}">
         <header class="account-heading" th:if="${ownedBooking == true}">
-          <a class="account-text-action" th:href="${pastBooking} ? @{/account/reservations(tab='past')} : @{/account/reservations}">← Lịch sử đặt bàn</a>
+          <a class="account-text-action"
+             th:href="@{/account/reservations(tab=${pastBooking ? 'past' : null},booking=${reservation.code})} + ${'#booking-' + reservation.code}">← Lịch sử đặt bàn</a>
           <h1>Chi tiết đặt bàn</h1>
         </header>
         <section class="lookup-intro" aria-labelledby="lookup-title" th:if="${reservation == null}">

@@ -64,7 +64,7 @@ class AdminWorkspaceIntegrationTest {
 
   @Test
   void guardsAllAdminRoutesAndRendersWorkspaceWithCorrectLoginLanding() throws Exception {
-    mvc.perform(post("/login").with(csrf()).param("username", "admin").param("password", "AdminOnlyForTest2026!"))
+    mvc.perform(post("/staff/login").with(csrf()).param("username", "admin").param("password", "AdminOnlyForTest2026!"))
         .andExpect(redirectedUrl("/admin/dashboard"));
     for (String path : List.of("/admin", "/admin/dashboard", "/admin/accounts", "/admin/accounts/new",
         "/admin/inventory", "/admin/inventory/new", "/admin/dishes/new", "/admin/categories",
@@ -238,7 +238,7 @@ class AdminWorkspaceIntegrationTest {
     admin(get("/admin/accounts").param("role", "STAFF").param("q", "Kiểm thử"))
         .andExpect(status().isOk()).andExpect(content().string(containsString("Nhân viên Kiểm thử")))
         .andExpect(content().string(not(containsString(staff.getPassword()))));
-    var session = (MockHttpSession) mvc.perform(post("/login").with(csrf()).param("username", "qa-staff").param("password", PASSWORD))
+    var session = (MockHttpSession) mvc.perform(post("/staff/login").with(csrf()).param("username", "qa-staff").param("password", PASSWORD))
         .andExpect(redirectedUrl("/staff/dashboard")).andReturn().getRequest().getSession(false);
     mvc.perform(get("/staff/dashboard").session(session)).andExpect(status().isOk())
         .andExpect(content().string(containsString("href=\"/menu\">Thực đơn")))

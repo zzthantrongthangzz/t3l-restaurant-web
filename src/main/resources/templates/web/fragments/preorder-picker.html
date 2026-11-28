@@ -35,7 +35,7 @@
       <p class="preorder-hint" role="status" data-preorder-warning></p>
       <p class="preorder-hint">Giỏ mới có hiệu lực sau khi nhân viên duyệt.</p>
       <div class="preorder-actions">
-        <a class="account-text-action" th:href="@{/reservations/lookup(code=${booking.code})} + '#booking-order'">Quay lại</a>
+        <a class="account-text-action" th:href="@{${bookingReturn}}">Quay lại</a>
         <button class="account-button is-primary" type="submit">Gửi yêu cầu đổi món</button>
       </div>
       <a class="account-text-action preorder-cart-jump" href="#preorder-menu">Tiếp tục chọn món</a>

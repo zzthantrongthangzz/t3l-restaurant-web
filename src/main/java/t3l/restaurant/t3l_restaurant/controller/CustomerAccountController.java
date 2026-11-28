@@ -6,6 +6,7 @@ import jakarta.validation.Valid;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -17,9 +18,12 @@ import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import t3l.restaurant.t3l_restaurant.dto.CustomerAddressForm;
+import t3l.restaurant.t3l_restaurant.dto.BookingOrderSummary;
 import t3l.restaurant.t3l_restaurant.dto.CustomerProfileForm;
 import t3l.restaurant.t3l_restaurant.dto.InvoiceCompanyForm;
 import t3l.restaurant.t3l_restaurant.entity.DiningOrder;
+import t3l.restaurant.t3l_restaurant.entity.DiningPayment;
+import t3l.restaurant.t3l_restaurant.entity.Reservation;
 import t3l.restaurant.t3l_restaurant.entity.UserAccount;
 import t3l.restaurant.t3l_restaurant.repository.DiningOrderRepository;
 import t3l.restaurant.t3l_restaurant.repository.DiningPaymentRepository;
@@ -29,6 +33,7 @@ import t3l.restaurant.t3l_restaurant.service.CustomerAccountService;
 import t3l.restaurant.t3l_restaurant.service.CustomerEmailVerificationService;
 import t3l.restaurant.t3l_restaurant.service.EmailOtpService.VerificationException;
 import t3l.restaurant.t3l_restaurant.service.PaymentIntentService;
+import t3l.restaurant.t3l_restaurant.service.ReservationManagementService;
 import t3l.restaurant.t3l_restaurant.service.ReservationService;
 
 @Controller
@@ -39,6 +44,7 @@ public class CustomerAccountController {
   private static final String ADDRESSES = "redirect:/account/addresses";
   private final CustomerAccountService customers;
   private final ReservationService reservations;
+  private final ReservationManagementService management;
   private final DiningOrderRepository diningOrders;
   private final DiningPaymentRepository diningPayments;
   private final GoogleOAuthFlow google;
@@ -47,12 +53,14 @@ public class CustomerAccountController {
   private final CustomerEmailVerificationService emails;
   private final CustomerSession sessions;
 
-  public CustomerAccountController(CustomerAccountService customers, ReservationService reservations, DiningOrderRepository diningOrders,
+  public CustomerAccountController(CustomerAccountService customers, ReservationService reservations,
+      ReservationManagementService management, DiningOrderRepository diningOrders,
       DiningPaymentRepository diningPayments, GoogleOAuthFlow google, PaymentIntentService paymentIntents,
       t3l.restaurant.t3l_restaurant.service.VoucherService vouchers, CustomerEmailVerificationService emails,
       CustomerSession sessions) {
     this.customers = customers;
     this.reservations = reservations;
+    this.management = management;
     this.diningOrders = diningOrders;
     this.diningPayments = diningPayments;
     this.google = google;
@@ -145,27 +153,33 @@ public class CustomerAccountController {
   }
 
   @GetMapping("/reservations")
-  String reservations(@RequestParam(defaultValue = "upcoming") String tab, Authentication authentication,
+  String reservations(@RequestParam(defaultValue = "upcoming") String tab, @RequestParam(required = false) String booking,
+      Authentication authentication,
       Model model) {
     boolean past = "past".equals(tab);
     model.addAttribute("tab", past ? "past" : "upcoming");
     var bookings = reservations.customerBookings(customers.signedInCustomer(authentication).getId(), past);
     model.addAttribute("bookings", bookings);
-    var bookingOrders = bookings.isEmpty() ? Map.of()
-        : diningOrders.findWithItemsByReservation_IdIn(bookings.stream().map(booking -> booking.getId()).toList())
-            .stream().collect(Collectors.toMap(order -> order.getReservation().getId(), Function.identity()));
-    model.addAttribute("bookingOrders", bookingOrders);
+    model.addAttribute("openBookingCode", booking);
+    var orders = bookings.isEmpty() ? List.<DiningOrder>of()
+        : diningOrders.findWithItemsByReservation_IdIn(bookings.stream().map(Reservation::getId).toList());
+    var byBooking = orders.stream().collect(Collectors.toMap(order -> order.getReservation().getId(), Function.identity()));
+    var payments = paymentsByOrder(orders);
+    model.addAttribute("bookingOrders", bookings.stream().collect(Collectors.toMap(Reservation::getId, item -> {
+      var order = byBooking.get(item.getId());
+      return BookingOrderSummary.of(item, order, order == null ? null : payments.get(order.getId()));
+    })));
+    model.addAttribute("editablePreorders", past ? Set.of() : management.editablePreorders(bookings));
+    model.addAttribute("addableOrders", bookings.stream()
+        .filter(item -> item.getTable() != null && reservations.canAddMenuItems(item, byBooking.get(item.getId()), false))
+        .map(Reservation::getId).collect(Collectors.toSet()));
     model.addAttribute("bookingDeposits", paymentIntents.customerDepositStatuses(bookings));
     return page(model, "reservations", "Lịch sử đặt bàn");
   }
 
   @GetMapping("/orders")
-  String orders(Authentication authentication, Model model) {
-    var account = customers.signedInCustomer(authentication);
-    model.addAttribute("diningOrders", diningOrders.findByReservation_CustomerIdAndStatusInOrderByOpenedAtDescIdDesc(account.getId(),
-        List.of(DiningOrder.DRAFT, DiningOrder.FINALIZED, DiningOrder.PAID)).stream()
-        .filter(order -> !order.getReservation().isTerminal() || DiningOrder.PAID.equals(order.getStatus())).toList());
-    return page(model, "orders", "Đơn hàng");
+  String orders() {
+    return "redirect:/account/reservations";
   }
 
   @GetMapping("/vouchers")
@@ -235,11 +249,8 @@ public class CustomerAccountController {
     } else {
       var invoices = diningOrders.findByReservation_CustomerIdAndStatusInOrderByOpenedAtDescIdDesc(
           account.getId(), List.of(DiningOrder.PAID));
-      var invoiceIds = invoices.stream().map(DiningOrder::getId).toList();
       model.addAttribute("invoices", invoices);
-      model.addAttribute("invoicePayments", invoiceIds.isEmpty() ? Map.of() :
-          diningPayments.findByOrder_IdIn(invoiceIds).stream()
-              .collect(Collectors.toMap(payment -> payment.getOrder().getId(), Function.identity())));
+      model.addAttribute("invoicePayments", paymentsByOrder(invoices));
     }
     return invoicePage(model, company);
   }
@@ -277,6 +288,12 @@ public class CustomerAccountController {
   private String invoicePage(Model model, boolean company) {
     model.addAttribute("tab", company ? "company" : "list");
     return page(model, "invoices", "Hóa đơn");
+  }
+
+  private Map<Long, DiningPayment> paymentsByOrder(List<DiningOrder> orders) {
+    if (orders.isEmpty()) return Map.of();
+    return diningPayments.findByOrder_IdIn(orders.stream().map(DiningOrder::getId).toList()).stream()
+        .collect(Collectors.toMap(payment -> payment.getOrder().getId(), Function.identity()));
   }
 
   private String page(Model model, String section, String title) {

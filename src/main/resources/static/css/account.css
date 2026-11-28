@@ -113,7 +113,7 @@
 }
 .account-area .account-identity strong { font-size: .96rem; }
 .account-area .account-nav { display: grid; gap: 4px; padding-block-start: 13px; }
-.account-area .account-nav .customer-option {
+.account-area .account-sidebar .customer-option {
   display: flex;
   align-items: center;
   min-width: 0;
@@ -128,7 +128,7 @@
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
-.account-area .account-nav .customer-option:hover { background: var(--surface-muted); color: var(--text); }
+.account-area .account-sidebar .customer-option:hover { background: var(--surface-muted); color: var(--text); }
 .account-area .account-nav .customer-option[aria-current="page"] {
   border-color: var(--border);
   box-shadow: inset 2px 0 var(--accent);
@@ -136,7 +136,19 @@
   color: var(--accent-text);
   font-weight: 700;
 }
-.account-area .account-nav .customer-icon { width: 17px; height: 17px; }
+.account-area .account-sidebar .customer-icon { width: 17px; height: 17px; }
+.account-area .account-sidebar .customer-logout {
+  margin-block-start: 8px;
+  padding-block-start: 8px;
+  border-block-start: 1px solid var(--border);
+}
+.account-area .customer-logout button {
+  width: 100%;
+  background: transparent;
+  font-family: inherit;
+  text-align: start;
+  cursor: pointer;
+}
 
 .account-area :is(.account-stack, .account-form, .account-list) { display: grid; gap: 16px; }
 .account-area .account-card { min-width: 0; padding: var(--account-card-padding); }
@@ -285,7 +297,7 @@
 .account-area .account-status[data-status="PENDING_CONFIRMATION"] {
   border-color: var(--warning-border); background: var(--warning-wash); color: var(--warning);
 }
-.account-area .account-status.is-unlinked { background: var(--surface-muted); color: var(--text-muted); }
+.account-area .account-status:is(.is-unlinked, [data-status="NO_ITEMS"]) { background: var(--surface-muted); color: var(--text-muted); }
 
 .account-area .account-tabs {
   display: flex;
@@ -473,15 +485,37 @@
 .account-area.account-related { padding-block: clamp(24px, 4vw, 58px) clamp(46px, 6vw, 82px); }
 .account-area .account-related-return { margin-block-end: 10px; }
 .booking-history-amounts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .25rem 1rem;
-  margin: .55rem 0 0;
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(7rem, 100%), 1fr));
+  gap: .75rem 1rem;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-muted);
   font-size: var(--text-compact);
 }
-.booking-history-amounts div { display: flex; align-items: baseline; gap: .35rem; }
+.booking-history-amounts div { display: grid; align-content: start; gap: 2px; min-width: 0; }
 .booking-history-amounts dt { color: var(--text-muted); }
-.booking-history-amounts dd { margin: 0; font-weight: 650; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.booking-history-amounts dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; }
+.booking-history-amounts .booking-history-deposit-required { color: var(--text-muted); font-size: var(--text-caption); font-weight: 400; }
+.booking-history-order { grid-column: 1 / -1; min-width: 0; }
+.booking-history-order summary {
+  min-height: 44px;
+  align-content: center;
+  color: var(--accent-text);
+  font-weight: 650;
+  cursor: pointer;
+}
+.booking-history-order-content { display: grid; gap: 10px; padding-block-end: 6px; }
+.booking-history-order .booking-meal-list { display: grid; margin: 0; padding: 0; list-style: none; }
+.booking-history-order .booking-meal-list li { display: grid; gap: .3rem; padding: .6rem 0; border-block-start: 1px solid var(--border); }
+.booking-history-order .booking-meal-list small { display: block; }
+.booking-history-order .booking-meal-list dl { display: flex; flex-wrap: wrap; gap: .35rem 1rem; margin: 0; font-size: var(--text-compact); }
+.booking-history-order .booking-meal-list dt { color: var(--text-muted); }
+.booking-history-order .booking-meal-list dd { margin: 0; font-weight: 650; }
+.booking-history-voucher { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .35rem 1rem; font-size: var(--text-compact); }
 .account-area .lookup-result-heading { margin-block: 0 12px; }
 .account-area .lookup-result-heading .home-text-link { font-size: var(--text-compact); }
 .account-area .lookup-history { margin-top: 32px; }

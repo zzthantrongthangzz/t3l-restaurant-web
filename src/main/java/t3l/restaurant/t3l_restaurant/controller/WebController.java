@@ -125,7 +125,8 @@ public class WebController {
   }
 
   @GetMapping("/menu")
-  public String menu(@RequestParam(required = false) String booking, Authentication authentication,
+  public String menu(@RequestParam(required = false) String booking, @RequestParam(defaultValue = "false") boolean fromHistory,
+      Authentication authentication,
       HttpServletResponse response, Model model) {
     boolean admin = authentication != null && authentication.getAuthorities().stream()
         .anyMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()));
@@ -144,7 +145,8 @@ public class WebController {
       model.addAttribute("menuOrder", order);
       model.addAttribute("menuOrderedDishIds", order == null ? List.of() : order.getItems().stream()
           .filter(item -> !item.isCancelled()).map(item -> item.getDishId()).toList());
-      model.addAttribute("bookingReturn", bookingReturn(reservation, authentication));
+      model.addAttribute("fromHistory", fromHistory && !isEmployee(authentication));
+      model.addAttribute("bookingReturn", bookingReturn(reservation, authentication, fromHistory));
     }
     model.addAttribute("dishGroups", menuDishes.stream()
         .sorted(Comparator.comparing(dish -> "Đồ uống".equals(dish.getCategoryName())))
@@ -159,25 +161,29 @@ public class WebController {
 
   @PostMapping("/reservations/{code}/preorder")
   public String addMenuItems(@PathVariable String code, @ModelAttribute MenuOrderForm form, BindingResult binding,
-      Authentication authentication, RedirectAttributes redirect) {
+      @RequestParam(defaultValue = "false") boolean fromHistory, Authentication authentication, RedirectAttributes redirect) {
     Reservation booking = requireMenuBooking(code, authentication);
+    boolean returnToHistory = fromHistory && !isEmployee(authentication);
     try {
       if (binding.hasErrors()) {
         throw new BookingException(null, "Thông tin món hoặc số lượng không hợp lệ.");
       }
       reservationService.addMenuItems(booking.getId(), form, customers.signedInCustomer(authentication),
           authentication.getName(), isEmployee(authentication));
-      redirect.addFlashAttribute("notice", "Đã lưu món vào đơn của lượt đặt bàn.");
+      redirect.addFlashAttribute(returnToHistory ? "accountNotice" : "notice", "Đã lưu món vào đơn của lượt đặt bàn.");
     } catch (BookingException exception) {
-      redirect.addFlashAttribute("error", exception.getMessage());
       var current = reservationService.findByCode(code);
       var order = diningOrders.findByReservation_Id(booking.getId()).orElse(null);
       if (current != null && reservationService.canAddMenuItems(current, order, isEmployee(authentication))) {
+        redirect.addFlashAttribute("error", exception.getMessage());
         redirect.addAttribute("booking", code);
+        if (returnToHistory) redirect.addAttribute("fromHistory", true);
         return "redirect:/menu";
       }
+      redirect.addFlashAttribute(returnToHistory ? "accountError" : "error", exception.getMessage());
+      if (current != null) booking = current;
     }
-    return "redirect:" + bookingReturn(booking, authentication);
+    return "redirect:" + bookingReturn(booking, authentication, returnToHistory);
   }
 
   private Reservation requireMenuBooking(String code, Authentication authentication) {
@@ -195,8 +201,10 @@ public class WebController {
         "ROLE_ADMIN".equals(authority.getAuthority()) || "ROLE_STAFF".equals(authority.getAuthority()));
   }
 
-  private String bookingReturn(Reservation booking, Authentication authentication) {
-    if (!isEmployee(authentication)) return "/reservations/lookup?code=" + booking.getCode();
+  private String bookingReturn(Reservation booking, Authentication authentication, boolean fromHistory) {
+    if (!isEmployee(authentication)) return fromHistory
+        ? ReservationHistoryLink.toOrder(booking, reservationService.isPast(booking))
+        : "/reservations/lookup?code=" + booking.getCode();
     boolean admin = authentication.getAuthorities().stream()
         .anyMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()));
     return (admin ? "/admin" : "/staff") + "/reservations/" + booking.getId();

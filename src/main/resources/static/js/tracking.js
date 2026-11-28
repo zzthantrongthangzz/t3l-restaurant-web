@@ -25,7 +25,7 @@
       '/': 'home', '/menu': 'menu', '/about': 'about', '/contact': 'contact', '/faq': 'faq',
       '/reservations/new': 'booking', '/reservations/lookup': 'lookup', '/reservations/confirmation': 'confirmation',
       '/login': 'login', '/login/sms': 'login', '/login/recover': 'login', '/register': 'login',
-      '/account': 'account', '/account/reservations': 'history', '/account/orders': 'orders',
+      '/account': 'account', '/account/reservations': 'history',
       '/account/vouchers': 'vouchers', '/account/addresses': 'addresses', '/account/invoices': 'invoices'
     })[path] || (/^\/account\/reservations\/[^/]+\/preorder$/.test(path) ? 'preorder'
       : /^\/account\/addresses\/(new|\d+)$/.test(path) ? 'addresses' : null);

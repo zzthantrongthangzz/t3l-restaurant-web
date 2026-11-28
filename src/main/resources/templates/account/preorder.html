@@ -17,12 +17,14 @@
     <main class="account-area" id="main" aria-labelledby="account-title">
         <div class="account-content preorder-page account-stack" id="account-content" tabindex="-1">
           <header class="account-heading">
-            <a class="account-text-action" th:href="@{/reservations/lookup(code=${booking.code})} + '#booking-order'">← Chi tiết đặt bàn</a>
+            <a class="account-text-action" th:href="@{${bookingReturn}}"
+               th:text="${fromHistory ? '← Lịch sử đặt bàn' : '← Chi tiết đặt bàn'}"></a>
             <h1 id="account-title">Chỉnh sửa món đặt trước</h1>
             <p class="account-muted" th:text="${booking.code + ' · ' + #temporals.format(booking.startsAt,'dd/MM/yyyy HH:mm') + ' · ' + booking.statusLabel}"></p>
           </header>
           <form class="account-form" th:action="@{/account/reservations/{code}/preorder(code=${booking.code})}" th:object="${preorderForm}" method="post"
                 th:attr="data-unsaved=${#fields.hasErrors('*')}">
+            <input type="hidden" name="fromHistory" value="true" th:if="${fromHistory}" />
             <div class="account-notice is-error" role="alert" th:if="${#fields.hasErrors('*')}">
               <p th:each="error : ${#fields.allErrors()}" th:text="${error}"></p>
             </div>

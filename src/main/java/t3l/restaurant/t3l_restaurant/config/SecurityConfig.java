@@ -140,8 +140,8 @@ public class SecurityConfig {
             a.requestMatchers("/account", "/account/**", "/reservations/lookup/*/claim")
                 .hasRole("BUYER")
                 .requestMatchers(HttpMethod.POST, "/reservations/*/preorder").hasAnyRole("BUYER", "STAFF", "ADMIN")
-                .requestMatchers("/login","/login/password",  "/oauth2/authorization/google", "/login/oauth2/code/google",
-                    "/login/recover/**", "/login/forgot-password/**", "/register", "/register/**", "/staff/login")
+                .requestMatchers("/login", "/login/password", "/oauth2/authorization/google", "/login/oauth2/code/google",
+                    "/login/recover/**", "/login/forgot-password/**", "/register", "/register/**")
                 .permitAll()
                 .requestMatchers("/chat/**").access(new org.springframework.security.web.access.expression.WebExpressionAuthorizationManager(
                     "isAnonymous() or hasAnyRole('BUYER', 'ADMIN')"))
@@ -161,7 +161,9 @@ public class SecurityConfig {
             .defaultAuthenticationEntryPointFor(new LoginUrlAuthenticationEntryPoint("/staff/login"), new OrRequestMatcher(
                 new AntPathRequestMatcher("/staff/**"), new AntPathRequestMatcher("/admin/**")))
             .defaultAuthenticationEntryPointFor(new LoginUrlAuthenticationEntryPoint("/login"), AnyRequestMatcher.INSTANCE))
-        .formLogin(form -> form.loginPage("/login").failureUrl("/staff/login?error")
+        .formLogin(form -> form.loginPage("/staff/login")
+            .loginProcessingUrl("/staff/login")
+            .failureUrl("/staff/login?error")
             .successHandler((request, response, authentication) -> {
               boolean admin = authentication.getAuthorities().stream()
                   .anyMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()));

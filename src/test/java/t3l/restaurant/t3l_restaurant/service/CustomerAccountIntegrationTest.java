@@ -44,8 +44,10 @@ import org.springframework.security.oauth2.core.oidc.OidcIdToken;
 import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.web.util.UriComponentsBuilder;
+import t3l.restaurant.t3l_restaurant.dto.BookingOrderSummary;
 import t3l.restaurant.t3l_restaurant.entity.Reservation;
 import t3l.restaurant.t3l_restaurant.dto.ReservationForm;
 import t3l.restaurant.t3l_restaurant.entity.UserAccount;
@@ -96,11 +98,15 @@ class CustomerAccountIntegrationTest {
     var intruder = user(other.getUsername()).roles("BUYER");
     mvc.perform(get("/account")).andExpect(status().is3xxRedirection());
     mvc.perform(get("/account").with(user("employee").roles("STAFF"))).andExpect(status().isForbidden());
-    for (String path : List.of("/account", "/account/reservations", "/account/orders", "/account/vouchers",
+    for (String path : List.of("/account", "/account/reservations", "/account/vouchers",
         "/account/addresses", "/account/addresses/new", "/account/invoices", "/account/invoices?tab=company")) {
       mvc.perform(get(path).with(viewer)).andExpect(status().isOk())
-          .andExpect(content().string(containsString("Menu tài khoản của bạn")));
+          .andExpect(content().string(containsString("Menu tài khoản của bạn")))
+          .andExpect(content().string(not(containsString("href=\"/account/orders\""))));
     }
+    mvc.perform(get("/account/orders").with(viewer)).andExpect(redirectedUrl("/account/reservations"));
+    mvc.perform(get("/account/orders")).andExpect(redirectedUrlPattern("**/login"));
+    mvc.perform(get("/account/orders").with(user("employee").roles("STAFF"))).andExpect(status().isForbidden());
     mvc.perform(post("/account").with(viewer)).andExpect(status().isForbidden());
     mvc.perform(post("/account").with(viewer).with(csrf()).param("givenName", "Linh")
         .param("familyName", "Nguyễn").param("phone", "")
@@ -156,12 +162,108 @@ class CustomerAccountIntegrationTest {
     mvc.perform(get("/account/invoices").with(viewer)).andExpect(status().isOk())
         .andExpect(content().string(containsString("2 × Món kiểm tra hóa đơn")))
         .andExpect(content().string(containsString("90.000 đ")));
-    mvc.perform(get("/account/orders").with(viewer))
-        .andExpect(content().string(containsString(booking.getCode())));
-    for (String path : List.of("/account/invoices", "/account/orders")) {
+    var history = mvc.perform(get("/account/reservations").param("tab", "past").param("booking", booking.getCode()).with(viewer))
+        .andExpect(content().string(containsString(booking.getCode())))
+        .andExpect(content().string(containsString("Món kiểm tra hóa đơn")))
+        .andExpect(model().attribute("openBookingCode", booking.getCode()))
+        .andReturn();
+    assertAmounts(historySummary(history, booking), "PAID", 90000, 90000, 0);
+
+    var staff = accounts.save(new UserAccount("history-employee", passwords.encode(PASSWORD), "STAFF"));
+    jdbc.update("insert into staff_shifts(employee_id,opened_at,opening_cash,status) values (?,current_timestamp,0,'OPEN')", staff.getId());
+    var shift = jdbc.queryForObject("select id from staff_shifts where employee_id=?", Long.class, staff.getId());
+    jdbc.update("update reservations set deposit_amount=30000,deposit_paid=30000,deposit_status='APPLIED' where id=?", booking.getId());
+    jdbc.update("insert into dining_payments(order_id,shift_id,amount,deposit_applied,payment_method,received_by,paid_at) "
+        + "values (?,?,60000,30000,'CASH','history-employee',current_timestamp)", orderId, shift);
+    history = mvc.perform(get("/account/reservations").param("tab", "past").with(viewer))
+        .andExpect(content().string(containsString("30.000 đ"))).andReturn();
+    assertAmounts(historySummary(history, booking), "PAID", 90000, 90000, 0);
+    for (String path : List.of("/account/invoices", "/account/reservations?tab=past")) {
       mvc.perform(get(path).with(intruder)).andExpect(status().isOk())
           .andExpect(content().string(not(containsString(booking.getCode()))));
     }
+  }
+
+  @Test
+  void combinesUpcomingAndCancelledMealStatesWithExistingOrderActions() throws Exception {
+    var buyer = account();
+    var viewer = user(buyer.getUsername()).roles("BUYER");
+    var intruder = user(account().getUsername()).roles("BUYER");
+    var editable = historyBooking(buyer, "CONFIRMED");
+    var empty = historyBooking(buyer, "CONFIRMED");
+    var serving = historyBooking(buyer, "SEATED");
+    var cancelled = historyBooking(buyer, "CANCELLED");
+    jdbc.update("insert into restaurant_tables(code,table_type,capacity,active) values ('BUYER-HISTORY','Bàn nhỏ',4,true)");
+    var table = jdbc.queryForObject("select id from restaurant_tables where code='BUYER-HISTORY'", Long.class);
+    jdbc.update("update reservations set table_id=?,deposit_amount=70000,deposit_paid=70000,deposit_status='PAID' where id=?",
+        table, editable.getId());
+    jdbc.update("update reservations set table_id=? where id=?", table, empty.getId());
+    mvc.perform(post("/reservations/lookup/{code}/cancel", empty.getCode()).with(viewer).with(csrf()))
+        .andExpect(flash().attributeExists("lookupNotice"));
+    historyOrder(editable, "DRAFT", "Món đặt trước của khách", 120000, true, false);
+    jdbc.update("update dining_orders set voucher_code='HISTORY',voucher_discount=20000 where reservation_id=?", editable.getId());
+    historyOrder(serving, "DRAFT", "Món đang phục vụ", 150000, false, false);
+    historyOrder(cancelled, "VOID", "Món đã hủy của khách", 50000, true, true);
+
+    var future = mvc.perform(get("/account/reservations").with(viewer)).andExpect(status().isOk())
+        .andExpect(content().string(containsString("Đã đặt món trước")))
+        .andExpect(content().string(containsString("Đang phục vụ")))
+        .andExpect(content().string(containsString("Chưa đặt món")))
+        .andExpect(content().string(containsString("Voucher HISTORY")))
+        .andExpect(content().string(containsString("30.000 đ")))
+        .andExpect(content().string(containsString("/account/reservations/" + editable.getCode() + "/preorder?fromHistory=true")))
+        .andExpect(content().string(containsString("/menu?booking=" + empty.getCode() + "&amp;fromHistory=true")))
+        .andReturn();
+    assertAmounts(historySummary(future, editable), "PREORDERED", 120000, 0, 30000);
+    assertAmounts(historySummary(future, empty), "NO_ITEMS", 0, 0, 0);
+    assertAmounts(historySummary(future, serving), "DRAFT", 150000, 0, 150000);
+    var past = mvc.perform(get("/account/reservations").param("tab", "past").with(viewer)).andExpect(status().isOk())
+        .andExpect(content().string(containsString("Đã hủy đơn")))
+        .andExpect(content().string(containsString("Món đã hủy của khách")))
+        .andReturn();
+    assertAmounts(historySummary(past, cancelled), "VOID", 0, 0, 0);
+    mvc.perform(get("/account/reservations").param("booking", editable.getCode()).with(intruder))
+        .andExpect(content().string(not(containsString("Món đặt trước của khách"))));
+
+    String editor = "/account/reservations/" + editable.getCode() + "/preorder";
+    mvc.perform(get(editor).with(viewer).param("fromHistory", "true")).andExpect(status().isOk())
+        .andExpect(content().string(containsString("/account/reservations?booking=" + editable.getCode() + "#booking-" + editable.getCode())));
+    mvc.perform(get(editor).with(intruder).param("fromHistory", "true")).andExpect(status().isNotFound());
+    String target = "/account/reservations?booking=" + empty.getCode() + "#booking-" + empty.getCode();
+    mvc.perform(get("/menu").with(viewer).param("booking", empty.getCode()).param("fromHistory", "true"))
+        .andExpect(status().isOk()).andExpect(model().attribute("bookingReturn", target));
+    jdbc.update("insert into dishes(name,description,price,category_name,available) values ('Món chọn từ lịch sử','',65000,'Món chính',true)");
+    var dish = jdbc.queryForObject("select id from dishes where name='Món chọn từ lịch sử'", Long.class);
+    mvc.perform(post("/reservations/{code}/preorder", empty.getCode()).with(viewer).with(csrf()).param("fromHistory", "true")
+        .param("items[0].dishId", dish.toString()).param("items[0].quantity", "1"))
+        .andExpect(redirectedUrl(target)).andExpect(flash().attributeExists("accountNotice"));
+    mvc.perform(get("/account/reservations").with(viewer).param("booking", empty.getCode()))
+        .andExpect(content().string(containsString("Món chọn từ lịch sử")))
+        .andExpect(content().string(containsString(empty.getCode() + "#booking-payment")));
+  }
+
+  private Reservation historyBooking(UserAccount buyer, String status) {
+    var booking = legacyBooking();
+    jdbc.update("update reservations set customer_id=?,status=? where id=?", buyer.getId(), status, booking.getId());
+    return booking;
+  }
+
+  private void historyOrder(Reservation booking, String status, String name, long price, boolean preordered, boolean cancelled) {
+    jdbc.update("insert into dining_orders(reservation_id,status,opened_by,opened_at) values (?,?,'CUSTOMER',current_timestamp)",
+        booking.getId(), status);
+    jdbc.update("insert into dining_order_items(order_id,dish_id,dish_name,unit_price,quantity,preordered,cancelled) "
+        + "select id,1,?,?,1,?,? from dining_orders where reservation_id=?", name, price, preordered, cancelled, booking.getId());
+  }
+
+  private BookingOrderSummary historySummary(MvcResult result, Reservation booking) {
+    return (BookingOrderSummary) ((Map<?, ?>) result.getModelAndView().getModel().get("bookingOrders")).get(booking.getId());
+  }
+
+  private void assertAmounts(BookingOrderSummary summary, String status, long total, long paid, long balance) {
+    assertEquals(status, summary.status());
+    assertEquals(total, summary.mealTotal().longValueExact());
+    assertEquals(paid, summary.paid().longValueExact());
+    assertEquals(balance, summary.balance().longValueExact());
   }
 
   @Test
@@ -199,6 +301,9 @@ class CustomerAccountIntegrationTest {
         .andExpect(flash().attributeExists("lookupNotice"));
 
     var legacy = legacyBooking();
+    historyOrder(legacy, "DRAFT", "Món của lượt đặt chưa liên kết", 65000, true, false);
+    mvc.perform(get("/account/reservations").with(signedIn))
+        .andExpect(content().string(not(containsString("Món của lượt đặt chưa liên kết"))));
     var verified = new MockHttpSession();
     mvc.perform(post("/reservations/lookup").with(signedIn).with(csrf()).session(verified)
         .param("code", legacy.getCode()).param("phone", legacy.getGuestPhone()))
@@ -206,6 +311,8 @@ class CustomerAccountIntegrationTest {
     mvc.perform(post("/reservations/lookup/{code}/claim", legacy.getCode()).with(signedIn).with(csrf())
         .session(verified)).andExpect(redirectedUrl("/account/reservations"));
     assertEquals(owner.getId(), bookings.findByCode(legacy.getCode()).orElseThrow().getCustomerId());
+    mvc.perform(get("/account/reservations").with(signedIn))
+        .andExpect(content().string(containsString("Món của lượt đặt chưa liên kết")));
   }
 
   @Test
@@ -331,26 +438,70 @@ class CustomerAccountIntegrationTest {
 
   @Test
   void customerPhoneAndEmployeeUsernameUseSeparateLoginPaths() throws Exception {
-    var buyer = account();
-    var employee = accounts.save(new UserAccount("employee-" + UUID.randomUUID(), passwords.encode(PASSWORD), "STAFF"));
+    var buyer = accounts.save(UserAccount.customer("Khách đăng nhập", "buyer-login@example.test", "0947000111",
+        "login-test-buyer", passwords.encode(PASSWORD)));
+    var employee = accounts.save(new UserAccount("0947000222", passwords.encode(PASSWORD), "STAFF"));
+    var admin = accounts.save(new UserAccount("0947000333", passwords.encode(PASSWORD), "ADMIN"));
     mvc.perform(get("/login")).andExpect(status().isOk())
+        .andExpect(content().string(containsString("action=\"/login/password\"")))
         .andExpect(content().string(containsString("name=\"password\"")))
+        .andExpect(content().string(containsString("/login/forgot-password")))
+        .andExpect(content().string(containsString("/oauth2/authorization/google")))
+        .andExpect(content().string(not(containsString("/staff/login"))))
         .andExpect(content().string(not(containsString("/login/sms/"))));
-    mvc.perform(get("/register")).andExpect(status().isOk())
-        .andExpect(content().string(containsString("id=\"register-email\"")));
+    for (String path : List.of("/", "/menu", "/register", "/login/forgot-password")) {
+      mvc.perform(get(path)).andExpect(status().isOk()).andExpect(content().string(not(containsString("/staff/login"))));
+    }
+    mvc.perform(get("/register")).andExpect(content().string(containsString("id=\"register-email\"")));
     mvc.perform(post("/login/sms/send").with(user(buyer.getUsername()).roles("BUYER")).with(csrf()))
         .andExpect(status().isNotFound());
     mvc.perform(post("/login/sms/verify").with(user(buyer.getUsername()).roles("BUYER")).with(csrf()))
         .andExpect(status().isNotFound());
-    mvc.perform(get("/staff/reservations")).andExpect(redirectedUrlPattern("**/staff/login"));
-    mvc.perform(get("/staff/login")).andExpect(content().string(containsString("name=\"password\"")));
-    mvc.perform(post("/login").with(csrf()).param("username", buyer.getUsername()).param("password", PASSWORD))
+    for (String path : List.of("/staff", "/staff/dashboard", "/admin", "/admin/dashboard")) {
+      mvc.perform(get(path)).andExpect(redirectedUrlPattern("**/staff/login"));
+    }
+    mvc.perform(get("/account")).andExpect(redirectedUrlPattern("**/login"));
+    mvc.perform(get("/staff/login")).andExpect(status().isOk())
+        .andExpect(content().string(containsString("Đăng nhập hệ thống quản lý")))
+        .andExpect(content().string(containsString("action=\"/staff/login\"")))
+        .andExpect(content().string(containsString("name=\"password\"")))
+        .andExpect(content().string(not(containsString("href=\"/login\""))))
+        .andExpect(content().string(not(containsString("/register"))))
+        .andExpect(content().string(not(containsString("Google"))));
+    mvc.perform(post("/staff/login").param("username", employee.getUsername()).param("password", PASSWORD))
+        .andExpect(status().isForbidden());
+    mvc.perform(post("/staff/login").with(csrf()).param("username", buyer.getUsername()).param("password", PASSWORD))
         .andExpect(redirectedUrl("/staff/login?error"));
+    mvc.perform(get("/staff/login").param("error", "")).andExpect(status().isOk())
+        .andExpect(content().string(containsString("Tên đăng nhập hoặc mật khẩu không đúng.")));
     mvc.perform(post("/api/auth/login").contentType("application/json")
         .content(objectMapper.writeValueAsString(Map.of("username", buyer.getUsername(), "password", PASSWORD))))
         .andExpect(status().isUnauthorized());
     mvc.perform(post("/login").with(csrf()).param("username", employee.getUsername()).param("password", PASSWORD))
+        .andExpect(status().isMethodNotAllowed());
+    for (var internal : List.of(employee, admin)) {
+      mvc.perform(post("/login/password").with(csrf()).param("phone", internal.getUsername()).param("password", PASSWORD))
+          .andExpect(status().isOk()).andExpect(model().attributeExists("passwordError"));
+    }
+    var buyerSession = new MockHttpSession();
+    signIn(buyerSession, buyer.getPhone());
+    mvc.perform(get("/account").session(buyerSession)).andExpect(status().isOk());
+    for (String path : List.of("/staff/dashboard", "/admin/dashboard")) {
+      mvc.perform(get(path).session(buyerSession)).andExpect(status().isForbidden());
+    }
+    var staffSession = new MockHttpSession();
+    mvc.perform(post("/staff/login").session(staffSession).with(csrf())
+        .param("username", employee.getUsername()).param("password", PASSWORD))
         .andExpect(redirectedUrl("/staff/dashboard"));
+    mvc.perform(get("/staff/dashboard").session(staffSession)).andExpect(status().isOk());
+    mvc.perform(get("/admin/dashboard").session(staffSession)).andExpect(status().isForbidden());
+    mvc.perform(get("/account").session(staffSession)).andExpect(status().isForbidden());
+    var adminSession = new MockHttpSession();
+    mvc.perform(post("/staff/login").session(adminSession).with(csrf())
+        .param("username", admin.getUsername()).param("password", PASSWORD))
+        .andExpect(redirectedUrl("/admin/dashboard"));
+    mvc.perform(get("/admin/dashboard").session(adminSession)).andExpect(status().isOk());
+    mvc.perform(get("/account").session(adminSession)).andExpect(status().isForbidden());
     mvc.perform(post("/api/auth/login").contentType("application/json")
         .content(objectMapper.writeValueAsString(Map.of("username", employee.getUsername(), "password", PASSWORD))))
         .andExpect(status().isOk()).andExpect(jsonPath("$.accessToken").isString());

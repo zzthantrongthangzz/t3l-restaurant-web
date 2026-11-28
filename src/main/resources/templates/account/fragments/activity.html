@@ -17,24 +17,64 @@
       </th:block>
       <ul class="account-list" th:unless="${bookings.isEmpty()}">
         <li class="account-record" th:each="booking : ${bookings}"
-            th:with="order=${bookingOrders.get(booking.id)},deposit=${bookingDeposits.get(booking.id)}">
+            th:id="${'booking-' + booking.code}"
+            th:with="summary=${bookingOrders.get(booking.id)},order=${summary.order},deposit=${bookingDeposits.get(booking.id)},
+            editable=${editablePreorders.contains(booking.id)},addable=${addableOrders.contains(booking.id)}">
           <div class="account-record-meta">
             <p class="account-record-title"><time th:attr="datetime=${booking.startsAt}"
                 th:text="${#temporals.format(booking.reservationDate, 'dd/MM/yyyy') + ' · ' + #temporals.format(booking.reservationTime, 'HH:mm')}"></time></p>
             <p class="account-muted" th:text="${booking.guestCount + ' khách · ' + booking.code}"></p>
-            <dl class="booking-history-amounts">
-              <div><dt>Tiền món</dt><dd th:text="${order == null ? '0 đ' : #numbers.formatInteger(order.netTotal, 1, 'POINT') + ' đ'}"></dd></div>
-              <div><dt>Tiền cọc</dt><dd th:text="${#numbers.formatInteger(booking.depositAmount, 1, 'POINT') + ' đ'}"></dd></div>
-            </dl>
           </div>
           <div class="account-record-actions">
             <span class="account-status" th:attr="data-status=${booking.status}" th:text="${booking.statusLabel}"></span>
             <span class="account-status" th:if="${booking.depositAmount.signum() > 0 or booking.depositPaid.signum() > 0}"
                 th:attr="data-status=${deposit.status}"
                 th:text="${deposit.label}"></span>
+            <span class="account-status" th:attr="data-status=${summary.status}" th:text="${summary.statusLabel}"></span>
           </div>
+          <dl class="booking-history-amounts" aria-label="Tóm tắt tiền của lượt đặt">
+            <div>
+              <dt>Tổng tiền món</dt>
+              <dd th:text="${#numbers.formatInteger(summary.mealTotal, 1, 'POINT') + ' đ'}"></dd>
+            </div>
+            <div>
+              <dt>Cọc đã nộp</dt>
+              <dd th:text="${#numbers.formatInteger(booking.depositPaid, 1, 'POINT') + ' đ'}"></dd>
+              <dd class="booking-history-deposit-required" th:if="${booking.depositAmount.compareTo(booking.depositPaid) > 0 and booking.openBooking}"
+                  th:text="${'Yêu cầu ' + #numbers.formatInteger(booking.depositAmount, 1, 'POINT') + ' đ'}"></dd>
+            </div>
+            <div>
+              <dt>Đã trả tiền món</dt>
+              <dd th:text="${#numbers.formatInteger(summary.paid, 1, 'POINT') + ' đ'}"></dd>
+            </div>
+            <div>
+              <dt>Còn lại</dt>
+              <dd th:text="${#numbers.formatInteger(summary.balance, 1, 'POINT') + ' đ'}"></dd>
+            </div>
+          </dl>
+          <details class="booking-history-order"
+              th:if="${(order != null and (!order.items.empty or order.voucherCode != null)) or editable or addable}"
+              th:open="${openBookingCode == booking.code}">
+            <summary>Chi tiết món</summary>
+            <div class="booking-history-order-content">
+              <th:block th:if="${order != null and !order.items.empty}">
+                <th:block th:replace="~{web/fragments/booking-details :: items(${order.items},${order.preorderNote})}"></th:block>
+              </th:block>
+              <div class="booking-history-voucher" th:if="${order != null and order.voucherCode != null}">
+                <span th:text="${'Voucher ' + order.voucherCode}"></span>
+                <strong th:text="${'−' + #numbers.formatInteger(order.voucherDiscount, 1, 'POINT') + ' đ'}"></strong>
+              </div>
+              <div class="account-record-actions" th:if="${editable or addable}">
+                <a class="account-button" th:if="${editable}" data-native-navigation
+                   th:href="@{/account/reservations/{code}/preorder(code=${booking.code},fromHistory=true)}"
+                   th:text="${summary.status == 'NO_ITEMS' ? 'Chọn món trước' : 'Chỉnh sửa món'}"></a>
+                <a class="account-button" th:if="${!editable and addable}" data-native-navigation
+                   th:href="@{/menu(booking=${booking.code},fromHistory=true)}">Thêm món</a>
+              </div>
+            </div>
+          </details>
           <div class="account-record-actions account-record-footer">
-            <a class="account-text-action" th:href="@{/reservations/lookup(code=${booking.code})}">Xem chi tiết</a>
+            <a class="account-text-action" th:href="@{/reservations/lookup(code=${booking.code})}">Chi tiết đặt bàn</a>
             <a class="account-button is-primary" th:if="${deposit.payable}"
                 th:attr="data-deposit-seconds=${deposit.remainingSeconds}"
                 th:href="@{/reservations/lookup(code=${booking.code})} + '#booking-payment'">Thanh toán cọc</a>
@@ -45,25 +85,6 @@
         <a class="account-button" th:href="@{/reservations/lookup}">Tìm đặt bàn trước đây</a>
         <a class="account-button is-primary" th:href="@{/reservations/new}">Đặt bàn</a>
       </div>
-    </div>
-
-    <div th:fragment="orders">
-      <th:block th:if="${diningOrders.isEmpty()}">
-        <div th:replace="~{account/fragments/activity :: empty('orders','Chưa có đơn hàng','Các món đặt kèm bàn sẽ xuất hiện tại đây.')}"></div>
-      </th:block>
-      <ul class="account-list" th:unless="${diningOrders.isEmpty()}">
-        <li class="account-record" th:each="order : ${diningOrders}">
-          <div class="account-record-meta">
-            <p class="account-record-title" th:text="${order.reservation.code}"></p>
-            <p class="account-muted" th:text="${#numbers.formatInteger(order.netTotal, 1, 'POINT') + ' đ'}"></p>
-            <p class="account-muted" th:if="${order.voucherCode != null}" th:text="${'Voucher ' + order.voucherCode + ' · giảm ' + #numbers.formatInteger(order.voucherDiscount,1,'POINT') + ' đ'}"></p>
-          </div>
-          <div class="account-record-actions">
-            <span class="account-status" th:attr="data-status=${order.status}" th:text="${order.statusLabel}"></span>
-            <a class="account-text-action" th:href="@{/reservations/lookup(code=${order.reservation.code})} + '#booking-order'">Xem món</a>
-          </div>
-        </li>
-      </ul>
     </div>
 
     <div th:fragment="vouchers">

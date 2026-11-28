@@ -37,21 +37,7 @@
     <p th:if="${order.status == 'VOID'}" class="account-muted">Đơn món đã hủy.</p>
     <details class="booking-item-details" th:open="${items.size() <= 4}">
       <summary th:text="${'Danh sách món (' + items.size() + ')'}"></summary>
-      <ul class="booking-meal-list">
-        <li th:each="item : ${items}">
-          <div>
-            <strong th:text="${item.dishName}"></strong>
-            <small th:if="${item.preordered}" class="account-muted">Đặt trước</small>
-            <small th:if="${item.note != null}" class="account-muted" th:text="${item.note}"></small>
-          </div>
-          <dl>
-            <div><dt>Số lượng</dt><dd th:text="${item.quantity}"></dd></div>
-            <div><dt>Đơn giá</dt><dd th:text="${#numbers.formatInteger(item.unitPrice,1,'POINT') + ' đ'}"></dd></div>
-            <div><dt>Thành tiền</dt><dd th:text="${#numbers.formatInteger(item.amount,1,'POINT') + ' đ'}"></dd></div>
-          </dl>
-        </li>
-      </ul>
-      <p th:if="${order.preorderNote != null}" class="account-muted" th:text="${'Ghi chú cho bếp: ' + order.preorderNote}"></p>
+      <th:block th:replace="~{web/fragments/booking-details :: items(${items},${order.preorderNote})}"></th:block>
     </details>
     <dl class="deposit-amounts booking-order-totals">
       <div><dt>Tiền món</dt><dd th:text="${#numbers.formatInteger(order.currentTotal,1,'POINT') + ' đ'}"></dd></div>
@@ -63,3 +49,22 @@
     </dl>
   </th:block>
 </section>
+
+<th:block xmlns:th="http://www.thymeleaf.org" th:fragment="items(items,note)">
+  <ul class="booking-meal-list">
+    <li th:each="item : ${items}">
+      <div>
+        <strong th:text="${item.dishName}"></strong>
+        <small th:if="${item.preordered}" class="account-muted">Đặt trước</small>
+        <small th:if="${item.cancelled}" class="account-muted">Đã hủy món</small>
+        <small th:if="${item.note != null}" class="account-muted" th:text="${item.note}"></small>
+      </div>
+      <dl>
+        <div><dt>Số lượng</dt><dd th:text="${item.quantity}"></dd></div>
+        <div><dt>Đơn giá</dt><dd th:text="${#numbers.formatInteger(item.unitPrice,1,'POINT') + ' đ'}"></dd></div>
+        <div><dt>Thành tiền</dt><dd th:text="${item.cancelled ? '—' : #numbers.formatInteger(item.amount,1,'POINT') + ' đ'}"></dd></div>
+      </dl>
+    </li>
+  </ul>
+  <p th:if="${note != null}" class="account-muted" th:text="${'Ghi chú cho bếp: ' + note}"></p>
+</th:block>

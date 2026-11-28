@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import t3l.restaurant.t3l_restaurant.dto.PreorderForm;
@@ -41,33 +42,41 @@ public class PreorderController {
   }
 
   @GetMapping
-  String preorder(@PathVariable String code, Authentication authentication, Model model, RedirectAttributes redirect) {
+  String preorder(@PathVariable String code, @RequestParam(defaultValue = "false") boolean fromHistory,
+      Authentication authentication, Model model, RedirectAttributes redirect) {
     var booking = ownedBooking(code, authentication);
     var blocked = management.preorderBlockedReason(booking);
-    if (blocked != null) return bookingDetails(booking, blocked, redirect);
-    return render(booking, null, model);
+    if (blocked != null) return bookingDetails(booking, blocked, fromHistory, false, redirect);
+    return render(booking, null, fromHistory, model);
   }
 
   @PostMapping
   String requestChange(@PathVariable String code, @Valid @ModelAttribute("preorderForm") PreorderForm form,
-      BindingResult errors, Authentication authentication, Model model, RedirectAttributes redirect) {
+      BindingResult errors, @RequestParam(defaultValue = "false") boolean fromHistory,
+      Authentication authentication, Model model, RedirectAttributes redirect) {
     var booking = ownedBooking(code, authentication);
     var blocked = management.preorderBlockedReason(booking);
-    if (blocked != null) return bookingDetails(booking, blocked, redirect);
+    if (blocked != null) return bookingDetails(booking, blocked, fromHistory, false, redirect);
     if (!errors.hasErrors()) {
       try {
         management.requestPreorder(code, booking.getCustomerId(), form);
-        return bookingDetails(booking, "Đã gửi yêu cầu đổi món. Giỏ hiện tại được giữ đến khi nhân viên duyệt.", redirect);
+        return bookingDetails(booking, "Đã gửi yêu cầu đổi món. Giỏ hiện tại được giữ đến khi nhân viên duyệt.",
+            fromHistory, true, redirect);
       } catch (BookingException exception) {
         errors.reject("preorder.invalid", exception.getMessage());
       } catch (TransientDataAccessException exception) {
         errors.reject("preorder.busy", "Yêu cầu đang được xử lý ở phiên khác. Vui lòng thử lại.");
       }
     }
-    return render(booking, form, model);
+    return render(booking, form, fromHistory, model);
   }
 
-  private String bookingDetails(Reservation booking, String notice, RedirectAttributes redirect) {
+  private String bookingDetails(Reservation booking, String notice, boolean fromHistory, boolean submitted,
+      RedirectAttributes redirect) {
+    if (fromHistory) {
+      redirect.addFlashAttribute(submitted ? "accountNotice" : "accountError", notice);
+      return "redirect:" + ReservationHistoryLink.toOrder(booking, bookings.isPast(booking));
+    }
     redirect.addAttribute("code", booking.getCode());
     redirect.addFlashAttribute("lookupNotice", notice);
     return "redirect:/reservations/lookup";
@@ -79,7 +88,7 @@ public class PreorderController {
     return booking;
   }
 
-  private String render(Reservation booking, PreorderForm form, Model model) {
+  private String render(Reservation booking, PreorderForm form, boolean fromHistory, Model model) {
     var order = preorders.order(booking.getId());
     var current = preorders.current(order);
     if (form == null) {
@@ -90,6 +99,9 @@ public class PreorderController {
       model.addAttribute("preorderForm", form);
     }
     model.addAttribute("booking", booking);
+    model.addAttribute("fromHistory", fromHistory);
+    model.addAttribute("bookingReturn", fromHistory ? ReservationHistoryLink.toOrder(booking, bookings.isPast(booking))
+        : "/reservations/lookup?code=" + booking.getCode() + "#booking-order");
     model.addAttribute("voucherOffers",vouchers.offers(booking.getCustomerId(),false));
     model.addAttribute("selectedVoucher",form.getVoucherCode());
     model.addAttribute("voucherBookingCode",booking.getCode());

@@ -19,10 +19,10 @@
         <div class="account-content" id="account-content" tabindex="-1">
           <header class="account-heading"><h1 id="account-title" th:text="${section == 'profile' ? 'Thông tin cá nhân' : pageTitle}"></h1></header>
           <p class="account-notice" role="status" th:if="${accountNotice != null and section != 'profile'}" th:text="${accountNotice}"></p>
+          <p class="account-notice is-error" role="alert" th:if="${accountError != null}" th:text="${accountError}"></p>
           <th:block th:switch="${section}">
             <th:block th:case="'profile'"><div th:replace="~{account/fragments/profile :: content}"></div></th:block>
             <th:block th:case="'reservations'"><div th:replace="~{account/fragments/activity :: reservations}"></div></th:block>
-            <th:block th:case="'orders'"><div th:replace="~{account/fragments/activity :: orders}"></div></th:block>
             <th:block th:case="'vouchers'"><div th:replace="~{account/fragments/activity :: vouchers}"></div></th:block>
             <th:block th:case="'addresses'"><div th:replace="~{account/fragments/addresses :: content}"></div></th:block>
             <th:block th:case="'invoices'"><div th:replace="~{account/fragments/invoices :: content}"></div></th:block>

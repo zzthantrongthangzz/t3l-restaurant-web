@@ -75,6 +75,7 @@
       </ul>
       <form th:if="${menuBooking != null}" id="menu-preorder"
             th:action="@{/reservations/{code}/preorder(code=${menuBooking.code})}" method="post">
+        <input type="hidden" name="fromHistory" value="true" th:if="${fromHistory}" />
         <div class="menu-selection-items" aria-live="polite">
           <p id="menu-selection-empty">Chọn món để thêm vào đơn của bàn này.</p>
           <ul id="menu-selection" aria-label="Món sẽ thêm"></ul>
@@ -82,7 +83,8 @@
         <div class="menu-total"><span>Tạm tính món thêm</span><output id="menu-total" aria-live="polite">0 ₫</output></div>
         <p th:if="${menuBooking.openBooking}" class="menu-message">Tiền cọc của bàn chờ sẽ được tính lại sau khi lưu món.</p>
         <button class="menu-primary" type="submit" disabled>Lưu món vào đơn</button>
-        <a class="menu-secondary" th:href="@{${bookingReturn}}">Về chi tiết đặt bàn</a>
+        <a class="menu-secondary" th:href="@{${bookingReturn}}"
+           th:text="${fromHistory ? 'Về lịch sử đặt bàn' : 'Về chi tiết đặt bàn'}"></a>
       </form>
       <div th:if="${menuBooking == null}" class="menu-booking-links">
         <p>Chọn ngày, giờ đến và số khách để gửi yêu cầu.</p>

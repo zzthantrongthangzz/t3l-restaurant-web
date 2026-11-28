@@ -3,6 +3,9 @@ package t3l.restaurant.t3l_restaurant.service;
 import jakarta.validation.Validator;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -65,20 +68,40 @@ public class ReservationManagementService {
 
   @Transactional(readOnly = true)
   public String requestBlockedReason(Reservation booking) {
+    return requestBlockedReason(booking, this::hasPendingRequest);
+  }
+
+  private String requestBlockedReason(Reservation booking, Predicate<Long> pending) {
     if (booking.hasExpiredDeposit(policy.now())) return "Lượt đặt đã quá hạn cọc.";
     String reason = policy.blockedReason(booking);
-    return reason != null ? reason : requests.existsByReservation_IdAndStatus(booking.getId(), "PENDING")
+    return reason != null ? reason : pending.test(booking.getId())
         ? "Bạn đã có một yêu cầu đang chờ nhân viên duyệt. Lịch hiện tại được giữ nguyên đến khi có kết quả." : null;
   }
 
   @Transactional(readOnly = true)
   public String preorderBlockedReason(Reservation booking) {
+    return preorderBlockedReason(booking, this::hasPendingRequest);
+  }
+
+  @Transactional(readOnly = true)
+  public Set<Long> editablePreorders(List<Reservation> bookings) {
+    if (bookings.isEmpty()) return Set.of();
+    var pending = Set.copyOf(requests.findPendingReservationIds(bookings.stream().map(Reservation::getId).toList()));
+    return bookings.stream().filter(booking -> preorderBlockedReason(booking, pending::contains) == null)
+        .map(Reservation::getId).collect(Collectors.toSet());
+  }
+
+  private String preorderBlockedReason(Reservation booking, Predicate<Long> pending) {
     if (booking.getTable() == null) return "Chỉ chọn món khi đặt bàn đã có bàn được phân.";
-    String reason = requestBlockedReason(booking);
+    String reason = requestBlockedReason(booking, pending);
     if (reason == null && "TRANSFER_SUBMITTED".equals(booking.getDepositStatus())) {
       return "Vui lòng đợi đối soát tiền cọc trước khi đổi món.";
     }
     return reason;
+  }
+
+  private boolean hasPendingRequest(Long bookingId) {
+    return requests.existsByReservation_IdAndStatus(bookingId, "PENDING");
   }
 
   @Transactional(isolation = Isolation.READ_COMMITTED)

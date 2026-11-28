@@ -2,6 +2,7 @@ package t3l.restaurant.t3l_restaurant.repository;
 
 import jakarta.persistence.LockModeType;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.*;
@@ -10,6 +11,8 @@ import t3l.restaurant.t3l_restaurant.entity.ReservationChangeRequest;
 
 public interface ReservationChangeRequestRepository extends JpaRepository<ReservationChangeRequest, Long> {
   boolean existsByReservation_IdAndStatus(Long reservationId, String status);
+  @Query("select distinct r.reservation.id from ReservationChangeRequest r where r.status = 'PENDING' and r.reservation.id in :ids")
+  List<Long> findPendingReservationIds(@Param("ids") Collection<Long> ids);
   long countByStatus(String status);
   @Modifying
   @Query("update ReservationChangeRequest r set r.originalArea=:next where r.status='PENDING' and r.originalArea=:previous")
