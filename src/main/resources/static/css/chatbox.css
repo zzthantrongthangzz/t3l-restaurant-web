@@ -17,7 +17,7 @@
 .t3l-chat [hidden] { display: none !important; }
 .t3l-chat button, .t3l-chat textarea { font-family: inherit; font-size: inherit; line-height: inherit; }
 .t3l-chat button { cursor: pointer; }
-.t3l-chat button:focus-visible, .t3l-chat a:focus-visible,
+.t3l-chat button:focus-visible, .t3l-chat a:focus-visible, .t3l-chat summary:focus-visible,
 .t3l-chat textarea:focus-visible, .t3l-chat-stream:focus-visible {
   outline: 2px solid var(--chat-accent);
   outline-offset: 3px;
@@ -64,7 +64,7 @@
 .t3l-chat-panel {
   position: absolute;
   inset: auto 0 calc(100% + 12px) auto;
-  width: min(390px, calc(100vw - 40px));
+  width: min(440px, calc(100vw - 40px));
   height: min(590px, calc(100vh - 105px));
   height: min(590px, calc(100dvh - 105px));
   display: flex;
@@ -136,21 +136,46 @@
   border-color: var(--chat-accent);
 }
 .t3l-chat-actions { margin: 0 0 12px; }
-.t3l-chat-notice { color: var(--error); padding: 4px 16px; font-size: 14px; }
-.t3l-chat-cards { display: grid; gap: 6px; margin: 0 0 12px; padding: 0; list-style: none; }
-.t3l-chat-cards li {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  column-gap: 12px;
-  padding: 7px 10px;
-  background: var(--surface-muted);
+.t3l-chat-feedback { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 16px; }
+.t3l-chat-notice { color: var(--chat-muted); font-size: 13px; }
+.t3l-chat-feedback:has(.t3l-chat-retry:not([hidden])) .t3l-chat-notice { color: var(--error); }
+.t3l-chat .t3l-chat-retry, .t3l-chat-dish button {
+  flex: none;
+  padding: 4px 7px;
   border: 1px solid var(--chat-edge);
-  border-radius: 8px;
-  overflow-wrap: anywhere;
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--chat-accent);
+  font-size: 13px;
 }
-.t3l-chat-cards small, .t3l-chat-cards span { font-size: 14px; color: var(--chat-accent); }
-.t3l-chat-cards small { flex-basis: 100%; }
+.t3l-chat-meal, .t3l-chat-booking {
+  margin: 0 0 9px;
+  padding: 9px 11px;
+  border: 1px solid var(--chat-edge);
+  border-radius: 11px;
+  background: var(--surface-muted);
+}
+.t3l-chat-meal summary { cursor: pointer; color: var(--chat-accent); }
+.t3l-chat-meal summary > span { margin-inline-start: 8px; white-space: nowrap; }
+.t3l-chat-meal[open] summary { margin-block-end: 8px; }
+.t3l-chat-meal-lines { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.t3l-chat-dish { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-block-end: 1px solid var(--chat-edge); }
+.t3l-chat-dish img { width: 55px; height: 53px; flex: none; object-fit: cover; border-radius: 7px; background: var(--surface); }
+.t3l-chat-dish div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.t3l-chat-dish :is(strong, small) { display: block; }
+.t3l-chat-dish small, .t3l-chat-totals dt { color: var(--chat-muted); font-size: 13px; }
+.t3l-chat-line-amount { color: var(--chat-accent); font-size: 13px; font-weight: 700; }
+.t3l-chat-totals { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 3px 9px; margin: 8px 0 0; }
+.t3l-chat-totals dd { margin: 0; text-align: end; color: var(--chat-ink); font-size: 13px; font-weight: 650; }
+.t3l-chat-meal .t3l-chat-actions { margin: 8px 0 0; }
+.t3l-chat-options > strong { display: block; margin-block-end: 5px; font-size: 13px; color: var(--chat-muted); }
+.t3l-chat-options button { text-align: start; }
+.t3l-chat-actions .t3l-chat-draft {
+  background: var(--chat-action);
+  border-color: var(--chat-action);
+  color: var(--on-action);
+}
+.t3l-chat-actions .t3l-chat-draft:hover { background: var(--action-hover); }
 .t3l-chat-form { display: flex; align-items: stretch; gap: 8px; padding: 10px 16px 5px; }
 .t3l-chat-form textarea {
   flex: 1 1 auto;
@@ -192,7 +217,7 @@
 }
 
 @media (max-width: 480px) {
-  .t3l-chat-suggestions button, .t3l-chat-actions a, .t3l-chat-actions button { min-height: 40px; }
+  .t3l-chat-suggestions button, .t3l-chat-actions a, .t3l-chat-actions button, .t3l-chat-dish button { min-height: 40px; }
 }
 @media (max-width: 768px), (hover: none) and (pointer: coarse) {
   .site-utilities .t3l-chat-panel { height: clamp(330px, 65dvh, 570px); }

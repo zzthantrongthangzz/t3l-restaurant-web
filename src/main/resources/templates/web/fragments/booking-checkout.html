@@ -5,11 +5,12 @@
         th:with="detailsErrors=${#fields.hasErrors('date') or #fields.hasErrors('time') or #fields.hasErrors('guests') or #fields.hasErrors('guestName') or #fields.hasErrors('guestPhone') or #fields.hasErrors('guestEmail') or #fields.hasErrors('note')},
           missingContact=${bookingProfileMissing and (#strings.isEmpty(form.guestName) or #strings.isEmpty(form.guestPhone))},
           mealErrors=${#fields.hasErrors('preorderQuantities') or #fields.hasErrors('preorderNote')},
-          reviewing=${#fields.hasErrors('voucherCode') or #fields.hasErrors('consentAccepted') or bookingResumeReview == true}"
+          reviewing=${#fields.hasErrors('voucherCode') or #fields.hasErrors('consentAccepted') or #fields.hasErrors('expectedDeposit') or bookingResumeReview == true}"
         th:attr="data-start-step=${detailsErrors or missingContact ? 1 : (mealErrors ? 2 : (reviewing ? 3 : 1))},
           data-zone=${bookingZone},
           data-placeholder=@{/images/menu/dish-placeholder.svg},data-quote-url=@{/reservations/quote}">
       <input type="hidden" name="draft" th:if="${bookingDraft != null}" th:value="${bookingDraft}" />
+      <input th:if="${form.preferredKind != null}" type="hidden" name="expectedDeposit" th:value="${form.expectedDeposit}" />
       <th:block th:replace="~{web/fragments/preorder-picker :: formFields}"></th:block>
 
       <header class="booking-checkout-heading">
@@ -44,6 +45,8 @@
               <label>Số khách <input type="number" th:field="*{guests}" min="1" th:max="${T(t3l.restaurant.t3l_restaurant.entity.TableKind).MAX_CAPACITY}" required /></label>
             </div>
             <p class="checkout-muted" id="booking-time-hint">Nhà hàng sẽ tự sắp xếp bàn phù hợp với số khách và giờ đến.</p>
+            <p class="checkout-muted" th:if="${form.preferredKind != null}"
+               th:text="${form.preferredKind.label + (form.preferredArea == null or form.preferredArea == form.preferredKind.label ? '' : ' · ' + form.preferredArea)}"></p>
           </section>
           <div class="checkout-card checkout-contact">
             <h3>Thông tin liên hệ</h3>

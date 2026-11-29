@@ -10,6 +10,8 @@
   const form = widget.querySelector('.t3l-chat-form');
   const input = form.querySelector('textarea');
   const status = widget.querySelector('.t3l-chat-notice');
+  const feedback = widget.querySelector('.t3l-chat-feedback');
+  const retryButton = widget.querySelector('.t3l-chat-retry');
   const suggestions = widget.querySelector('.t3l-chat-suggestions');
   const welcome = log.firstElementChild.cloneNode(true);
   const linkLabels = new Map([
@@ -22,11 +24,14 @@
   let session;
   let sessionRequest;
   let pending = false;
+  let retry;
 
-  function notice(text) {
+  function notice(text, operation) {
     text ||= session && !session.aiConfigured ? 'Đang trả lời bằng dữ liệu nhà hàng.' : '';
     status.textContent = text;
-    status.hidden = !text;
+    feedback.hidden = !text;
+    retry = operation;
+    retryButton.hidden = !retry;
   }
 
   function focusLog() {
@@ -42,39 +47,124 @@
     return bubble;
   }
 
-  function render(reply) {
-    addMessage(reply.text);
-    if (reply.dishes?.length) {
-      const list = document.createElement('ul');
-      list.className = 't3l-chat-cards';
-      for (const dish of reply.dishes) {
-        const item = document.createElement('li');
-        const name = document.createElement('strong');
-        name.textContent = dish.name;
-        const price = document.createElement('span');
-        price.textContent = money.format(dish.price) + '/phần';
-        item.append(name, price);
-        if (dish.quantity > 1) {
-          const total = document.createElement('small');
-          total.textContent = dish.quantity + ' phần · ' + money.format(dish.quantity * dish.price);
-          item.append(total);
-        }
-        list.append(item);
+  function node(tag, text, className) {
+    const element = document.createElement(tag);
+    if (text != null) element.textContent = text;
+    if (className) element.className = className;
+    return element;
+  }
+
+  function choiceButton(choice, label = choice.label) {
+    const button = node('button', label, 't3l-chat-choice');
+    button.type = 'button';
+    button.setAttribute('aria-label', choice.label);
+    button.addEventListener('click', () => send(choice.label, choice.token));
+    return button;
+  }
+
+  function dishImage(dish) {
+    const image = node('img');
+    const fallback = widget.dataset.chatPlaceholder;
+    image.alt = '';
+    image.loading = 'lazy';
+    image.referrerPolicy = 'no-referrer';
+    image.addEventListener('error', () => { image.src = fallback; }, { once: true });
+    image.src = fallback;
+    if (dish.image) {
+      try {
+        const url = new URL(dish.image, location.href);
+        if (url.origin === location.origin || url.protocol === 'https:') image.src = url.href;
+      } catch {
+        // Keep the catalog placeholder for an invalid image.
       }
-      log.append(list);
     }
-    const actions = document.createElement('div');
-    actions.className = 't3l-chat-actions';
+    return image;
+  }
+
+  function mealCard(meal, action, remove, expanded) {
+    const card = node('details', null, 't3l-chat-meal');
+    card.open = expanded;
+    const heading = node('summary');
+    heading.append(node('strong', meal.label), node('span', money.format(meal.total)));
+    const dishes = node('ul', null, 't3l-chat-meal-lines');
+    for (const dish of meal.lines) {
+      const item = node('li', null, 't3l-chat-dish');
+      const details = node('div');
+      details.append(node('small', dish.course), node('strong', dish.name),
+        node('small', dish.quantity + ' phần × ' + money.format(dish.price)),
+        node('span', money.format(dish.amount), 't3l-chat-line-amount'));
+      item.append(dishImage(dish), details);
+      if (remove?.[dish.id]) item.append(choiceButton(remove[dish.id], 'Bỏ'));
+      dishes.append(item);
+    }
+    const totals = node('dl', null, 't3l-chat-totals');
+    totals.append(node('dt', 'Trung bình mỗi người'), node('dd', money.format(meal.perGuest)));
+    if (meal.remaining != null) totals.append(node('dt', 'Ngân sách còn lại'), node('dd', money.format(meal.remaining)));
+    card.append(heading, dishes, totals);
+    if (action) {
+      const controls = node('div', null, 't3l-chat-actions');
+      controls.append(choiceButton(action, 'Dùng để đặt món trước'));
+      card.append(controls);
+    }
+    return card;
+  }
+
+  function choices(title, options) {
+    if (!options?.length) return;
+    const group = node('div', null, 't3l-chat-options');
+    group.append(node('strong', title));
+    const actions = node('div', null, 't3l-chat-actions');
+    for (const option of options) {
+      const label = option.deposit == null ? option.label : option.label + ' · Cọc ' + money.format(option.deposit);
+      const button = choiceButton(option, label);
+      button.setAttribute('aria-label', label);
+      actions.append(button);
+    }
+    group.append(actions);
+    log.append(group);
+  }
+
+  function bookingCard(booking, selected) {
+    const card = node('section', null, 't3l-chat-booking');
+    card.append(node('strong', 'Tóm tắt đặt bàn'));
+    const summary = node('dl', null, 't3l-chat-totals');
+    const date = booking.date.split('-').reverse().join('/');
+    const table = booking.area && booking.area !== booking.table ? booking.table + ' · ' + booking.area : booking.table;
+    const values = [
+      ['Ngày đến', date + ' · ' + booking.time.slice(0, 5)], ['Số khách', booking.guests],
+      ['Loại bàn', table + ' (' + booking.capacity + ' chỗ)'],
+      ['Món đặt trước', selected ? selected.meal.lines.length + ' loại món' : 'Chưa chọn'],
+      ['Tổng tiền món', money.format(booking.foodTotal)], ['Cọc dự kiến', money.format(booking.deposit)]
+    ];
+    for (const [label, value] of values) summary.append(node('dt', label), node('dd', value));
+    card.append(summary);
+    return card;
+  }
+
+  function render(reply) {
+    const first = addMessage(reply.text);
+    if (reply.booking) log.append(bookingCard(reply.booking, reply.selected));
+    if (reply.draftToken) {
+      const next = node('div', null, 't3l-chat-actions');
+      next.append(draftButton(reply.draftToken));
+      log.append(next);
+    }
+    if (reply.selected) log.append(mealCard(reply.selected.meal, null, reply.selected.remove, !reply.booking));
+    (reply.menus ?? []).forEach((offer, index) => log.append(mealCard(offer.meal, offer.use, null, index === 0)));
+    choices('Giờ gần nhất', reply.times);
+    choices('Loại bàn tại giờ đã chọn', reply.tables);
+
+    const actions = node('div', null, 't3l-chat-actions');
     for (const link of reply.links ?? []) {
       if (!linkLabels.has(link)) continue;
-      const anchor = document.createElement('a');
+      const anchor = node('a', linkLabels.get(link));
       anchor.href = appPath + link;
-      anchor.textContent = linkLabels.get(link);
       actions.append(anchor);
     }
-    if (reply.draftToken) actions.append(draftButton(reply.draftToken));
     if (actions.childElementCount) log.append(actions);
-    focusLog();
+    if (reply.booking || reply.menus?.length || reply.selected || reply.times?.length || reply.tables?.length) {
+      log.scrollTop += first.getBoundingClientRect().top - log.getBoundingClientRect().top - 8;
+    } else focusLog();
   }
 
   function draftButton(token) {
@@ -109,6 +199,7 @@
         addMessage(entry.user, true);
         addMessage(entry.reply);
       }
+      suggestions.hidden = snapshot.history.length > 0;
       if (snapshot.draftAvailable) {
         const actions = document.createElement('div');
         actions.className = 't3l-chat-actions';
@@ -138,14 +229,14 @@
       if (mobile.matches) panel.scrollIntoView({ block: 'nearest' });
       const target = matchMedia('(pointer: coarse)').matches ? log : input;
       target.focus({ preventScroll: true });
-      loadSession().catch(error => notice(error.message));
+      loadSession().catch(error => notice(error.message, () => show(true)));
     } else if (restoreFocus) {
       launcher.focus({ preventScroll: true });
       if (mobile.matches) launcher.scrollIntoView({ block: 'nearest' });
     }
   }
 
-  async function send(message) {
+  async function send(message, choice) {
     if (pending || !message.trim()) return;
     pending = true;
     const submit = form.querySelector('[type=submit]');
@@ -155,15 +246,17 @@
     try {
       await loadSession();
       bubble = addMessage(message, true);
-      const reply = await write(widget.dataset.chatMessages, 'POST', { text: message });
-      log.querySelectorAll('.t3l-chat-draft').forEach(button => button.remove());
+      const reply = await write(widget.dataset.chatMessages, 'POST', { text: message },
+        choice ? { 'X-Chat-Choice': choice } : undefined);
+      log.querySelectorAll('.t3l-chat-draft, .t3l-chat-choice').forEach(button => button.remove());
       input.value = '';
+      suggestions.hidden = true;
       render(reply);
       notice('');
     } catch (error) {
       bubble?.remove();
-      input.value = message;
-      notice(error.message);
+      if (!choice) input.value = message;
+      notice(error.message, () => send(message, choice));
     } finally {
       pending = false;
       submit.disabled = false;
@@ -184,13 +277,14 @@
       location.assign(url.href);
     } catch (error) {
       button.disabled = false;
-      notice(error.message);
+      notice(error.message, () => openDraft(button, token));
     } finally {
       pending = false;
     }
   }
 
   launcher.addEventListener('click', () => show(panel.hidden));
+  retryButton.addEventListener('click', () => retry?.());
   widget.querySelector('.t3l-chat-close').addEventListener('click', () => show(false));
   document.addEventListener('t3l:utility-open', event => {
     if (event.detail === 'privacy' && !panel.hidden) show(false, false);
@@ -221,6 +315,7 @@
     try {
       await write(widget.dataset.chatSession, 'DELETE');
       log.replaceChildren(welcome.cloneNode(true));
+      suggestions.hidden = false;
       notice('');
     } catch (error) {
       notice(error.message);

@@ -8,6 +8,7 @@ window.t3lPage.register(({ signal, state }) => {
   const reviewLogin = form.querySelector('[data-booking-login-review]');
   const quantities = form.querySelector('[data-preorder-fields]');
   const expectedTotal = form.querySelector('[data-preorder-expected]');
+  const expectedDeposit = form.elements.expectedDeposit;
   const kitchenNote = form.elements.preorderNote;
   const consent = form.elements.consentAccepted;
   const voucher = form.querySelector('[data-booking-voucher]');
@@ -102,6 +103,7 @@ window.t3lPage.register(({ signal, state }) => {
       if (!input.disabled) body.set(input.name, input.value);
     }
     for (const input of [date, time, guests]) body.set(input.name, input.value);
+    if (expectedDeposit && form.elements.draft) body.set('draft', form.elements.draft.value);
     if (voucherCode) body.set('voucherCode', voucherCode);
     const csrf = form.elements._csrf;
     if (csrf) body.set(csrf.name, csrf.value);
@@ -149,6 +151,7 @@ window.t3lPage.register(({ signal, state }) => {
     quoteTimer = setTimeout(async () => {
       const request = new AbortController();
       quoteRequest = request;
+      let quoted = false;
       try {
         let voucherIssue = '';
         let response = await requestQuote(voucherCode, request);
@@ -164,6 +167,8 @@ window.t3lPage.register(({ signal, state }) => {
         }
         if (request.signal.aborted) return;
         if (response.ok) {
+          quoted = true;
+          if (reviewing && expectedDeposit) expectedDeposit.value = response.result.deposit;
           showQuote(response.result, amounts);
           if (reviewing) reviewTotal.textContent = currency.format(BigInt(response.result.gross)) + ' đ';
           status.textContent = voucherIssue;
@@ -173,7 +178,7 @@ window.t3lPage.register(({ signal, state }) => {
         status.textContent = 'Chưa thể cập nhật tổng tiền. Vui lòng thử lại.';
         if (voucherCode && reviewing) voucherStatus('Chưa thể kiểm tra mã voucher.');
       } finally {
-        if (reviewing && !request.signal.aborted && !submitting) confirm.disabled = false;
+        if (reviewing && !request.signal.aborted && !submitting) confirm.disabled = !!expectedDeposit && !quoted;
       }
     }, delay);
   }

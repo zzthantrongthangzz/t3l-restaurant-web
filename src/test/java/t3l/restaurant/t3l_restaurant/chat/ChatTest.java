@@ -12,9 +12,11 @@ import java.time.LocalTime;
 import java.util.List;
 import org.bson.Document;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 import t3l.restaurant.t3l_restaurant.config.RestaurantInfo;
 import t3l.restaurant.t3l_restaurant.document.FaqEntry;
 import t3l.restaurant.t3l_restaurant.entity.Dish;
+import t3l.restaurant.t3l_restaurant.entity.TableKind;
 import t3l.restaurant.t3l_restaurant.entity.UserAccount;
 import t3l.restaurant.t3l_restaurant.repository.DishRepository;
 import t3l.restaurant.t3l_restaurant.repository.FaqRepository;
@@ -54,6 +56,8 @@ class ChatTest {
   @Test
   void invalidBookingChangesNeverReuseTheOldValueOrConsultTheModel() {
     when(schedule.today()).thenReturn(LocalDate.of(2026, 11, 20));
+    when(reservations.websiteOptions(any(), any())).thenReturn(
+        List.of(new ReservationService.WebsiteOption(TableKind.SMALL,"Sảnh chính",4,BigDecimal.ZERO)));
     var assistant = new ChatAssistant(gemini, knowledge, dishes, reservations, schedule);
     var first = assistant.reply("Đặt bàn ngày mai 18h cho 4 khách", List.of(), null);
     assertThat(first.reply().draft()).isTrue();
@@ -70,31 +74,48 @@ class ChatTest {
   }
 
   @Test
-  void usesPublicLiveMenuPricesForTotalBudgetAndDiet() {
-    var drink = new Dish();
-    drink.update("Nước suối", "", BigDecimal.valueOf(20000), null, null, "", "Đồ uống", true);
+  void buildsLiveMenusWithinBudgetAndKeepsTheConversationWhenGeminiFails() {
+    when(schedule.today()).thenReturn(LocalDate.of(2026, 11, 20));
+    when(gemini.configured()).thenReturn(true);
+    when(gemini.structured(anyString(), any(), anyMap())).thenThrow(new GeminiChat.Unavailable());
     when(dishes.findByAvailableTrueOrderByCategoryNameAscNameAsc()).thenReturn(List.of(
-        dish("Salad", "Chay", 75_000), dish("Steak", "", 50_000), dish("Nấm nướng", "Chay", 180_000), drink));
+        dish(1,"Salad chay","Chay","Khai vị",25_000), dish(2,"Nấm nướng","Chay","Món chính",50_000),
+        dish(3,"Đậu hũ sốt","Chay","Món chính",65_000), dish(4,"Trà chanh","Chay","Đồ uống",15_000),
+        dish(5,"Chè sen","Chay","Tráng miệng",20_000), dish(6,"Bít tết","","Món chính",10_000),
+        dish(7,"Chè trái cây","Chay","Tráng miệng",28_000)));
     var assistant = new ChatAssistant(gemini, knowledge, dishes, reservations, schedule);
-    var answer = assistant.reply("Gợi ý món chay cho 2 người, ngân sách 200k", List.of(), null).reply();
-    assertThat(answer.dishes()).containsExactly(new ChatAssistant.DishCard("Salad", BigDecimal.valueOf(75_000), 2));
-    assertThat(answer.links()).containsExactly("/menu");
-    assertThat(assistant.reply("Gợi ý món", List.of(), null).reply().dishes())
-        .extracting(ChatAssistant.DishCard::name).doesNotContain("Nước suối");
-    assertThat(assistant.reply("Gợi ý đồ uống", List.of(), null).reply().dishes())
-        .extracting(ChatAssistant.DishCard::name).containsExactly("Nước suối");
-    verifyNoInteractions(reservations);
-    assertThat(assistant.reply("Món gì cho khách dị ứng tôm?", List.of(), null).reply().dishes()).isEmpty();
+    var first = assistant.reply("Gợi ý thực đơn chay cho 2 người", List.of(), null);
+    assertThat(first.reply().text()).contains("ngân sách");
+    assertThat(first.reply().menus()).isEmpty();
+    var second = assistant.reply("200k", List.of(first.turn()), null);
+    assertThat(second.reply().menus()).hasSize(3);
+    for (var pick : second.reply().menus()) {
+      var meal = pick.meal();
+      assertThat(meal.complete()).isTrue();
+      assertThat(meal.total()).isLessThanOrEqualTo(BigDecimal.valueOf(200_000));
+      assertThat(meal.remaining()).isEqualByComparingTo(BigDecimal.valueOf(200_000).subtract(meal.total()));
+      assertThat(meal.lines()).extracting(ChatMenuPlanner.Line::course)
+          .contains("Khai vị","Món chính","Đồ uống","Tráng miệng");
+      assertThat(meal.lines()).extracting(ChatMenuPlanner.Line::name).doesNotContain("Bít tết");
+    }
+    assertThat(second.reply().links()).containsExactly("/menu");
+    var third = assistant.reply("tăng ngân sách lên 2 triệu", List.of(second.turn()), null);
+    var recovered = ChatIntent.stored(third.turn().context().get("plan", Document.class));
+    assertThat(recovered.guests()).isEqualTo(2);
+    assertThat(recovered.preference()).isEqualTo("chay");
+    assertThat(recovered.budget()).isEqualByComparingTo("2000000");
+    assertThat(assistant.reply("Gợi ý thực đơn cho khách dị ứng tôm", List.of(), null).reply().menus()).isEmpty();
     assertThat(assistant.reply("Tôi dị ứng đậu phộng", List.of(), null).reply().text()).contains("dị ứng");
     for (String amount : List.of("200.000 ₫", "200.000 đồng", "200000 VND", "0,2 triệu")) {
-      var result = assistant.reply("Gợi ý món chay cho 2 người, ngân sách " + amount, List.of(), null);
-      assertThat(result.reply().dishes()).as(amount).extracting(ChatAssistant.DishCard::name).containsExactly("Salad");
+      var parsed = ChatIntent.parse("Gợi ý thực đơn chay cho 2 người, ngân sách " + amount, null, schedule.today());
+      assertThat(parsed.budget()).as(amount).isEqualByComparingTo("200000");
     }
     for (String amount : List.of("0k", "-200k", "9.999.999.999 đồng")) {
-      var result = assistant.reply("Gợi ý món với " + amount, List.of(), null);
-      assertThat(result.reply().dishes()).as(amount).isEmpty();
+      var result = assistant.reply("Gợi ý thực đơn với " + amount, List.of(), null);
+      assertThat(result.reply().menus()).as(amount).isEmpty();
       assertThat(result.reply().text()).contains("ngân sách hợp lệ");
     }
+    verifyNoInteractions(reservations);
   }
 
   @Test
@@ -189,9 +210,10 @@ class ChatTest {
         LocalTime.of(11, 0), LocalTime.of(21, 0), 120, 30, 90, 30, 15));
   }
 
-  private Dish dish(String name, String label, long price) {
+  private Dish dish(long id, String name, String label, String course, long price) {
     var dish = new Dish();
-    dish.update(name, "", BigDecimal.valueOf(price), null, null, label, "Món chính", true);
+    ReflectionTestUtils.setField(dish, "id", id);
+    dish.update(name, "", BigDecimal.valueOf(price), null, null, label, course, true);
     return dish;
   }
 }

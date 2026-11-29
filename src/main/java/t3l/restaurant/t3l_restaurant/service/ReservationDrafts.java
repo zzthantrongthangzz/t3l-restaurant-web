@@ -2,6 +2,7 @@ package t3l.restaurant.t3l_restaurant.service;
 
 import jakarta.servlet.http.HttpSession;
 import java.io.Serializable;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -10,6 +11,7 @@ import java.util.Map;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 import t3l.restaurant.t3l_restaurant.dto.ReservationForm;
+import t3l.restaurant.t3l_restaurant.entity.TableKind;
 
 @Component
 public class ReservationDrafts {
@@ -22,7 +24,7 @@ public class ReservationDrafts {
       Draft previous = entries.get(existingId);
       String id = previous != null && previous.belongsTo(customerId) ? existingId : UUID.randomUUID().toString();
       entries.put(id, new Draft(customerId, form.getDate(), form.getTime(), form.getGuests(),
-          form.getPreferredArea(), form.getNote(), form.isConsentAccepted(), form.getTableId(),
+          form.getPreferredArea(), form.getPreferredKind(), form.getExpectedDeposit(), form.getNote(), form.isConsentAccepted(), form.getTableId(),
           form.getPreorderDishIds() == null ? java.util.List.of()
               : form.getPreorderDishIds().stream().filter(java.util.Objects::nonNull).toList(),
           form.getPreorderQuantities() == null ? Map.of() : new LinkedHashMap<>(form.getPreorderQuantities()),
@@ -42,7 +44,7 @@ public class ReservationDrafts {
       var draft = entries.get(id);
       if (draft == null || !draft.valid() || !draft.belongsTo(customerId)) return null;
       if (draft.customerId() == null && customerId != null) {
-        entries.put(id, new Draft(customerId, draft.date(), draft.time(), draft.guests(), draft.area(), draft.note(),
+        entries.put(id, new Draft(customerId, draft.date(), draft.time(), draft.guests(), draft.area(), draft.kind(), draft.deposit(), draft.note(),
             draft.consent(), draft.tableId(), draft.preorderDishIds(), draft.preorderQuantities(), draft.preorderNote(), draft.voucherCode(),
             draft.guestName(), draft.guestPhone(),
             draft.guestEmail(), draft.expires()));
@@ -53,6 +55,8 @@ public class ReservationDrafts {
       form.setTime(draft.time());
       form.setGuests(draft.guests());
       form.setPreferredArea(draft.area());
+      form.setPreferredKind(draft.kind());
+      form.setExpectedDeposit(draft.deposit());
       form.setNote(draft.note());
       form.setConsentAccepted(draft.consent());
       form.setTableId(draft.tableId());
@@ -86,7 +90,8 @@ public class ReservationDrafts {
     return value != null && value.length() <= length ? value : null;
   }
 
-  private record Draft(Long customerId, LocalDate date, LocalTime time, Integer guests, String area, String note,
+  private record Draft(Long customerId, LocalDate date, LocalTime time, Integer guests, String area, TableKind kind,
+      BigDecimal deposit, String note,
       boolean consent, Long tableId, java.util.List<Long> preorderDishIds, Map<Long, Integer> preorderQuantities, String preorderNote, String voucherCode,
       String guestName, String guestPhone,
       String guestEmail, Instant expires) implements Serializable {

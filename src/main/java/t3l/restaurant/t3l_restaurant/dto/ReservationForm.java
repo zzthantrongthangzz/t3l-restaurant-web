@@ -1,6 +1,7 @@
 package t3l.restaurant.t3l_restaurant.dto;
 
 import jakarta.validation.constraints.*;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import lombok.Getter;
@@ -28,6 +29,10 @@ public class ReservationForm extends PreorderForm {
 
   @Size(max = 40, message = "Khu vực ưu tiên không hợp lệ.")
   private String preferredArea;
+
+  private TableKind preferredKind;
+  @PositiveOrZero @Digits(integer = 16, fraction = 0)
+  private BigDecimal expectedDeposit;
 
   private Long tableId;
 

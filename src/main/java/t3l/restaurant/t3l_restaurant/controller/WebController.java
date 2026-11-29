@@ -242,7 +242,7 @@ public class WebController {
     form.setGuests(form.getGuests() == null ? 2 : Math.clamp(form.getGuests(), 1, TableKind.MAX_CAPACITY));
     if (time != null) form.setTime(time);
     form.setTableId(null);
-    form.setPreferredArea(null);
+    if (form.getPreferredKind() == null) form.setPreferredArea(null);
 
     var rules = reservationSchedule.rules();
     var slots = reservationSchedule.futureSlots(form.getDate(), rules);
@@ -319,7 +319,7 @@ public class WebController {
 
   @InitBinder("form")
   void protectTableSelection(WebDataBinder binder) {
-    binder.setDisallowedFields("tableId", "preferredArea");
+    binder.setDisallowedFields("tableId", "preferredArea", "preferredKind");
   }
 
   @PostMapping("/reservations")
@@ -329,6 +329,12 @@ public class WebController {
       @RequestParam(defaultValue = "false") boolean loginOnly, @RequestParam(defaultValue = "false") boolean choose,
       Model model, RedirectAttributes redirect) {
     UserAccount customer = customers.signedInCustomer(authentication);
+    var savedDraft = drafts.read(session, draft, customerId(customer));
+    if (savedDraft != null && savedDraft.getPreferredKind() != null) {
+      form.setPreferredKind(savedDraft.getPreferredKind());
+      form.setPreferredArea(savedDraft.getPreferredArea());
+      if (form.getExpectedDeposit() == null) form.setExpectedDeposit(savedDraft.getExpectedDeposit());
+    }
     boolean incompleteProfile = customer != null && customers.needsBookingProfile(customer);
     if (customer != null) {
       if (incompleteProfile) prefillMissingContact(form, customer);

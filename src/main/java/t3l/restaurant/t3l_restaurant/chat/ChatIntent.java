@@ -12,8 +12,10 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.bson.Document;
+import t3l.restaurant.t3l_restaurant.entity.TableKind;
 
-record ChatIntent(Kind kind, LocalDate date, LocalTime time, Integer guests, BigDecimal budget, String preference) {
+record ChatIntent(Kind kind, LocalDate date, LocalTime time, Integer guests, BigDecimal budget, String preference,
+                  TableKind tableKind, String area, boolean restricted) {
   enum Kind { INFO, MENU, AVAILABILITY, DRAFT, LOOKUP, GREETING }
   private static final Pattern CODE = Pattern.compile("(?i)\\bT3L-[A-Z0-9-]{4,16}\\b");
   private static final Pattern EMAIL = Pattern.compile("(?iu)[\\p{L}0-9._%+-]+@[\\p{L}0-9.-]+\\.[\\p{L}]{2,}");
@@ -28,7 +30,7 @@ record ChatIntent(Kind kind, LocalDate date, LocalTime time, Integer guests, Big
   private static final Pattern BUDGET = Pattern.compile(
       "(?<![\\d.,])(-?\\d+(?:[,.]\\d+)*)\\s*(?:(k|nghin|ngan|trieu|vnd|dong|d)\\b|₫)|(?<![\\d.,])(-?\\d{1,3}(?:[.,]\\d{3})+)(?![\\d.,])");
   private static final BigDecimal MAX_BUDGET = BigDecimal.valueOf(1_000_000_000);
-  private static final List<String> DIETS = List.of("thuan chay", "an chay", "mon chay", "vegan", "vegetarian");
+  private static final List<String> DIETS = List.of("thuan chay", "an chay", "mon chay", "chay", "vegan", "vegetarian");
   private static final List<String> CATEGORIES = List.of("bo", "hai san", "ca", "tom", "ga", "heo", "salad",
       "steak", "mon chinh", "khai vi", "trang mieng", "do uong", "thuc uong", "nuoc uong",
       "ruou", "pasta", "mi", "sot", "nuong", "cay");
@@ -50,21 +52,32 @@ record ChatIntent(Kind kind, LocalDate date, LocalTime time, Integer guests, Big
   }
 
   static ChatIntent parse(String message, ChatIntent previous, LocalDate today) {
+    return extract(message, previous, today).inherit(previous);
+  }
+
+  static ChatIntent extract(String message, ChatIntent previous, LocalDate today) {
     String text = normalize(message);
     LocalDate date = date(text, today);
     LocalTime time = time(text);
     Integer guests = guests(text);
     BigDecimal budget = budget(text);
     String preference = preference(text);
+    boolean restricted = ALLERGY.matcher(text).find();
+    TableKind table = tableKind(text);
+    String area = area(text);
     Kind kind = kind(text);
-    if (kind == null && previous != null && (date != null || time != null || guests != null
-        || invalidBookingField(message, today) != null
-        || (previous.kind == Kind.MENU && (budget != null || !preference.isBlank())))) {
-      if (previous.kind == Kind.AVAILABILITY || previous.kind == Kind.DRAFT || previous.kind == Kind.MENU) {
-        kind = previous.kind;
+    if (kind == null && previous != null && previous.planning()) {
+      if (text.matches("[0-9]{1,2}") && previous.guests == null) guests = Integer.valueOf(text);
+      if (text.matches("[0-9]{4,10}") && previous.kind == Kind.MENU && previous.budget == null) {
+        budget = validatedBudget(new BigDecimal(text));
       }
+      if (date != null || time != null || table != null || !area.isBlank() || invalidBookingField(message, today) != null) {
+        kind = previous.kind == Kind.MENU ? Kind.DRAFT : previous.kind;
+      } else if (guests != null || budget != null || restricted || !preference.isBlank()) kind = previous.kind;
+      else if (contains(text, "kiem tra lai", "xem lai", "ban nao cung duoc", "tu dong xep ban")) kind = previous.kind;
     }
-    return new ChatIntent(kind == null ? Kind.INFO : kind, date, time, guests, budget, preference).inherit(previous);
+    if (kind == null && (table != null || !area.isBlank() || date != null && time != null)) kind = Kind.AVAILABILITY;
+    return new ChatIntent(kind == null ? Kind.INFO : kind, date, time, guests, budget, preference, table, area, restricted);
   }
 
   static boolean needsClassification(String message) { return kind(normalize(message)) == null; }
@@ -77,13 +90,13 @@ record ChatIntent(Kind kind, LocalDate date, LocalTime time, Integer guests, Big
     }
     if (contains(text, "mo cua", "dong cua", "gio hoat dong", "chinh sach", "quy dinh", "dia chi", "hotline",
         "lien he", "doi lich", "huy dat", "check-in", "check in", "no-show", "no show",
-        "dat ban truoc bao lau", "dat ban truoc", "dat ban nhu the nao", "doi so khach")) {
+        "dat ban truoc bao lau", "dat ban nhu the nao")) {
       return Kind.INFO;
     }
     if (contains(text, "tra cuu") && contains(text, "dat ban", "dat cho")) return Kind.LOOKUP;
     if (contains(text, "ban trong", "con ban", "het ban", "co ban", "kiem tra ban", "kiem tra cho", "con cho",
         "co cho trong", "con trong", "co cho khong")) return Kind.AVAILABILITY;
-    if (contains(text, "dat ban", "dat cho", "giu ban", "giu cho", "dien form")) return Kind.DRAFT;
+    if (contains(text, "dat ban", "dat cho", "giu ban", "giu cho", "dien form", "dat mon truoc")) return Kind.DRAFT;
     if (contains(text, "thuc don", "menu", "an gi", "ngan sach", "gia bao nhieu", "gia cua", "tu van",
         "di ung",
         "goi y mon", "goi y an", "buffet", "combo") || containsToken(text, CATEGORIES) || containsToken(text, DIETS)) return Kind.MENU;
@@ -94,7 +107,7 @@ record ChatIntent(Kind kind, LocalDate date, LocalTime time, Integer guests, Big
     return null;
   }
 
-  ChatIntent modelFields(JsonNode output, ChatIntent previous) {
+  ChatIntent modelFields(JsonNode output) {
     if (output == null || !output.isObject()) return this;
     Kind next = kind;
     if (kind == Kind.INFO && !output.path("intent").asText().isBlank()) {
@@ -117,49 +130,81 @@ record ChatIntent(Kind kind, LocalDate date, LocalTime time, Integer guests, Big
     }
     String modelPreference = output.path("preference").asText();
     if (modelPreference.length() > 120) modelPreference = "";
+    String space = output.path("space").asText();
     return new ChatIntent(next, date == null ? isoDate(output.path("date").asText()) : date,
         time == null ? isoTime(output.path("time").asText()) : time, count, amount,
-        preference.isBlank() ? preference(normalize(modelPreference)) : preference).inherit(previous);
+        preference.isBlank() ? preference(normalize(modelPreference)) : preference,
+        tableKind == null ? tableKind(normalize(space)) : tableKind,
+        area.isBlank() ? area(normalize(space)) : area,
+        restricted || output.path("restriction").asBoolean(false) || ALLERGY.matcher(normalize(modelPreference)).find());
   }
 
-  private ChatIntent inherit(ChatIntent previous) {
-    if (previous == null) return this;
-    if (kind == Kind.MENU && previous.kind == Kind.MENU) {
-      return new ChatIntent(kind, null, null, guests != null ? guests : previous.guests,
-          budget != null ? budget : previous.budget, preference.isBlank() ? previous.preference : preference);
-    }
-    if ((kind == Kind.DRAFT || kind == Kind.AVAILABILITY)
-        && (previous.kind == Kind.DRAFT || previous.kind == Kind.AVAILABILITY)) {
-      return new ChatIntent(kind, date != null ? date : previous.date, time != null ? time : previous.time,
-          guests != null ? guests : previous.guests, null, "");
-    }
-    return this;
+  boolean planning() {
+    return kind == Kind.MENU || kind == Kind.DRAFT || kind == Kind.AVAILABILITY;
+  }
+
+  ChatIntent inherit(ChatIntent previous) {
+    if (previous == null || !planning()) return this;
+    return new ChatIntent(kind, date != null ? date : previous.date, time != null ? time : previous.time,
+        guests != null ? guests : previous.guests, budget != null ? budget : previous.budget,
+        preference.isBlank() ? previous.preference : preference,
+        tableKind == null && area.isBlank() ? previous.tableKind : tableKind,
+        area.isBlank() && tableKind == null ? previous.area : area, restricted || previous.restricted);
+  }
+
+  ChatIntent visit(Kind next, LocalDate day, LocalTime arrival, TableKind table, String space) {
+    return new ChatIntent(next, day, arrival, guests, budget, preference, table, space, restricted);
   }
 
   Document context() {
     return new Document("kind", kind.name()).append("date", date == null ? "" : date.toString())
         .append("time", time == null ? "" : time.toString()).append("guests", guests)
-        .append("budget", budget == null ? null : budget.longValue()).append("preference", preference);
+        .append("budget", budget == null ? null : budget.longValue()).append("preference", preference)
+        .append("tableKind", tableKind == null ? null : tableKind.name()).append("area", area).append("restricted", restricted);
   }
 
   static ChatIntent stored(Document doc) {
-    if (doc == null) return null;
+    if (doc == null || doc.getString("kind") == null) return null;
     return new ChatIntent(Kind.valueOf(doc.getString("kind")), isoDate(doc.getString("date")),
         isoTime(doc.getString("time")), doc.getInteger("guests"),
-        doc.get("budget") instanceof Number number ? BigDecimal.valueOf(number.longValue()) : null, doc.getString("preference"));
+        doc.get("budget") instanceof Number number ? BigDecimal.valueOf(number.longValue()) : null,
+        java.util.Objects.toString(doc.getString("preference"), ""),
+        doc.getString("tableKind") == null ? null : TableKind.valueOf(doc.getString("tableKind")),
+        java.util.Objects.toString(doc.getString("area"), ""),
+        Boolean.TRUE.equals(doc.getBoolean("restricted")) || "restriction".equals(doc.getString("preference")));
   }
 
   static Map<String, Object> schema() {
     return Map.of("type", "OBJECT", "required", List.of("intent"), "properties", Map.of(
         "intent", Map.of("type", "STRING", "enum", List.of("INFO", "MENU", "AVAILABILITY", "DRAFT")),
         "date", Map.of("type", "STRING"), "time", Map.of("type", "STRING"),
-        "guests", Map.of("type", "INTEGER"), "budget", Map.of("type", "INTEGER"), "preference", Map.of("type", "STRING")));
+        "guests", Map.of("type", "INTEGER"), "budget", Map.of("type", "INTEGER"), "preference", Map.of("type", "STRING"),
+        "space", Map.of("type", "STRING"), "restriction", Map.of("type", "BOOLEAN")));
   }
 
   private static String preference(String text) {
-    if (ALLERGY.matcher(text).find()) return "restriction";
+    if (contains(text, "an gi cung duoc", "khong co so thich", "mon nao cung duoc")) return "any";
+    if (contains(text, "khong cay", "it cay")) return "mild";
+    if (contains(text, "khong con", "khong ruou bia")) return "no-alcohol";
+    if (ALLERGY.matcher(text).find()) return "";
     if (containsToken(text, DIETS)) return "chay";
     return CATEGORIES.stream().filter(category -> token(text, category)).findFirst().orElse("");
+  }
+
+  private static TableKind tableKind(String text) {
+    if (contains(text, "phong vip", "phong rieng", "ban vip", "khong gian rieng") || token(text, "vip")) return TableKind.VIP;
+    if (token(text, "ban nho")) return TableKind.SMALL;
+    if (token(text, "ban vua")) return TableKind.MEDIUM;
+    if (token(text, "ban lon")) return TableKind.LARGE;
+    return null;
+  }
+
+  private static String area(String text) {
+    if (token(text, "ngoai troi")) return "Ngoài trời";
+    if (token(text, "sanh chinh")) return "Sảnh chính";
+    if (token(text, "ban cong")) return "Ban công";
+    if (token(text, "gan cua so")) return "Gần cửa sổ";
+    return "";
   }
 
   static boolean token(String text, String word) {
@@ -227,7 +272,10 @@ record ChatIntent(Kind kind, LocalDate date, LocalTime time, Integer guests, Big
 
   private static BigDecimal budget(String text) {
     Matcher matcher = BUDGET.matcher(text);
-    if (!matcher.find()) return null;
+    if (!matcher.find()) {
+      var explicit = Pattern.compile("\\bngan sach(?: la| len| tam)?\\s+(\\d{4,10})(?!\\d)").matcher(text);
+      return explicit.find() ? validatedBudget(new BigDecimal(explicit.group(1))) : null;
+    }
     String unit = matcher.group(2);
     String value = matcher.group(1) == null ? matcher.group(3) : matcher.group(1);
     long multiplier = unit == null ? 1 : switch (unit) {

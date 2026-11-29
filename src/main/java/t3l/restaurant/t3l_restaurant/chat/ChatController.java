@@ -27,9 +27,9 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import t3l.restaurant.t3l_restaurant.entity.UserAccount;
-import t3l.restaurant.t3l_restaurant.entity.TableKind;
 import t3l.restaurant.t3l_restaurant.service.BookingException;
 import t3l.restaurant.t3l_restaurant.service.CustomerAccountService;
+import t3l.restaurant.t3l_restaurant.service.PreorderService;
 import t3l.restaurant.t3l_restaurant.service.ReservationDrafts;
 import t3l.restaurant.t3l_restaurant.service.ReservationService;
 import t3l.restaurant.t3l_restaurant.service.TrackingService;
@@ -43,16 +43,18 @@ class ChatController {
   private final CustomerAccountService customers;
   private final ReservationDrafts drafts;
   private final ReservationService reservations;
+  private final PreorderService preorders;
   private final TrackingService tracking;
 
   ChatController(ChatStore store, ChatSettings settings, ChatAssistant assistant, CustomerAccountService customers,
-      ReservationDrafts drafts, ReservationService reservations, TrackingService tracking) {
+      ReservationDrafts drafts, ReservationService reservations, PreorderService preorders, TrackingService tracking) {
     this.store = store;
     this.settings = settings;
     this.assistant = assistant;
     this.customers = customers;
     this.drafts = drafts;
     this.reservations = reservations;
+    this.preorders = preorders;
     this.tracking = tracking;
   }
 
@@ -68,9 +70,10 @@ class ChatController {
                      boolean conversationAvailable, boolean aiConfigured, boolean draftAvailable, String draftToken) {}
   record MessageView(@JsonUnwrapped ChatAssistant.Reply reply, String draftToken) {}
   private record Scope(String id, Long accountId, boolean adminPreview) implements Serializable {}
-  private record DraftReady(String scopeId, String token) implements Serializable {}
+  private record Actions(String scopeId, String draftToken, ChatAssistant.Prepared prepared,
+                         Map<String,ChatAssistant.Action> choices) implements Serializable {}
   private static final String SCOPE = ChatController.class.getName();
-  private static final String DRAFT_READY = SCOPE + ".draft";
+  private static final String ACTIONS = SCOPE + ".actions";
 
   @GetMapping("/session")
   ResponseEntity<SessionView> session(HttpServletRequest request, Authentication auth, CsrfToken csrf) {
@@ -91,7 +94,9 @@ class ChatController {
   }
 
   @PostMapping(path = "/messages", consumes = "application/json")
-  ResponseEntity<?> message(@Valid @RequestBody Message message, HttpServletRequest request, Authentication auth) {
+  ResponseEntity<?> message(@Valid @RequestBody Message message,
+      @RequestHeader(name = "X-Chat-Choice", required = false) String choice,
+      HttpServletRequest request, Authentication auth) {
     UserAccount customer = customers.signedInCustomer(auth);
     var session = request.getSession();
     var minute = Duration.ofMinutes(1);
@@ -100,11 +105,22 @@ class ChatController {
       var scope = scope(session, customer, auth);
       if (!store.allow(customer == null ? "guest:" + scope.id() : "customer:" + customer.getId(),
           minute, settings.requestsPerMinute)) return limited();
-      var result = assistant.reply(message.text().strip(), store.history(scope.id()), customer);
+      var prior = actions(session, scope);
+      ChatAssistant.Action selected = choice == null || prior == null ? null : prior.choices().get(choice);
+      if (choice != null && selected == null) {
+        return response(HttpStatus.CONFLICT, Map.of("error", "Lựa chọn đã hết hạn. Bạn hãy kiểm tra lại với trợ lý."));
+      }
+      var history = store.history(scope.id());
+      if (selected != null && history.isEmpty()) {
+        session.removeAttribute(ACTIONS);
+        return response(HttpStatus.CONFLICT, Map.of("error", "Cuộc trò chuyện đã hết hạn. Vui lòng gửi lại yêu cầu."));
+      }
+      var result = assistant.reply(message.text().strip(), history, customer, selected);
       store.append(scope.id(), result.turn());
       tracking.chatMessage(request, auth);
       String token = result.reply().draft() ? UUID.randomUUID().toString() : null;
-      session.setAttribute(DRAFT_READY, token == null ? null : new DraftReady(scope.id(), token));
+      if (token == null && result.choices().isEmpty()) session.removeAttribute(ACTIONS);
+      else session.setAttribute(ACTIONS, new Actions(scope.id(), token, result.prepared(), result.choices()));
       return response(HttpStatus.OK, new MessageView(result.reply(), token));
     }
   }
@@ -117,17 +133,19 @@ class ChatController {
     synchronized (session) {
       var scope = scope(session, customer, auth);
       if (!store.allow("draft:" + scope.id(), Duration.ofMinutes(1), 5)) return limited();
-      var history = store.history(scope.id());
-      var intent = history.isEmpty() ? null : ChatIntent.stored(history.getLast().context());
-      if (token == null || !token.equals(draftToken(session, scope)) || intent == null || !ChatAssistant.complete(intent)
-          || (intent.kind() != ChatIntent.Kind.AVAILABILITY && intent.kind() != ChatIntent.Kind.DRAFT)
-          || intent.guests() < 1 || intent.guests() > TableKind.MAX_CAPACITY) {
+      var pending = actions(session, scope);
+      if (token == null || pending == null || !token.equals(pending.draftToken()) || pending.prepared() == null
+          || store.history(scope.id()).isEmpty()) {
         return response(HttpStatus.CONFLICT, Map.of("error", "Bạn hãy kiểm tra lại ngày, giờ và số khách trước."));
       }
-      var form = ChatAssistant.form(intent);
-      reservations.checkAvailability(form);
+      var form = pending.prepared().form();
+      var total = preorders.quote(form, null).total();
+      var deposit = reservations.estimateWebsiteDeposit(form, total);
+      if (deposit.compareTo(form.getExpectedDeposit()) != 0) {
+        throw new BookingException("expectedDeposit", "Tiền cọc đã thay đổi. Vui lòng kiểm tra lại với trợ lý.");
+      }
       String draft = drafts.save(session, form, scope.accountId(), null);
-      session.removeAttribute(DRAFT_READY);
+      session.removeAttribute(ACTIONS);
       return response(HttpStatus.OK, Map.of("url", request.getContextPath() + "/reservations/new?draft=" + draft));
     }
   }
@@ -138,7 +156,7 @@ class ChatController {
     var customer = customers.signedInCustomer(auth);
     synchronized (session) {
       store.clear(scope(session, customer, auth).id());
-      session.removeAttribute(DRAFT_READY);
+      session.removeAttribute(ACTIONS);
     }
     return response(HttpStatus.OK, Map.of());
   }
@@ -152,13 +170,18 @@ class ChatController {
     }
     var scope = new Scope(UUID.randomUUID().toString(), account, adminPreview);
     session.setAttribute(SCOPE, scope);
-    session.removeAttribute(DRAFT_READY);
+    session.removeAttribute(ACTIONS);
     return scope;
   }
 
   private static String draftToken(HttpSession session, Scope scope) {
-    return session.getAttribute(DRAFT_READY) instanceof DraftReady draft && scope.id().equals(draft.scopeId())
-        ? draft.token() : null;
+    var current = actions(session, scope);
+    return current == null ? null : current.draftToken();
+  }
+
+  private static Actions actions(HttpSession session, Scope scope) {
+    return session.getAttribute(ACTIONS) instanceof Actions current && scope.id().equals(current.scopeId())
+        ? current : null;
   }
 
   @ExceptionHandler({MethodArgumentNotValidException.class, HttpMessageNotReadableException.class})

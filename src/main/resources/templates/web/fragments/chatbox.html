@@ -4,7 +4,8 @@
 <th:block th:fragment="widget" sec:authorize="isAnonymous() or hasAnyRole('BUYER', 'ADMIN')">
   <aside id="site-utilities" class="site-utilities" aria-label="Tiện ích trang web" tabindex="-1">
   <section class="t3l-chat" aria-label="Trợ lý T3L Restaurant"
-           th:attr="data-chat-session=@{/chat/session},data-chat-messages=@{/chat/messages},data-chat-draft=@{/chat/booking-draft}">
+           th:attr="data-chat-session=@{/chat/session},data-chat-messages=@{/chat/messages},data-chat-draft=@{/chat/booking-draft},
+                    data-chat-placeholder=@{/images/menu/dish-placeholder.svg}">
     <button type="button" class="t3l-chat-launcher" aria-expanded="false" aria-controls="t3l-chat-panel">
       <span class="t3l-chat-icon" aria-hidden="true"></span><span>Trợ lý T3L</span>
     </button>
@@ -18,11 +19,14 @@
       </div>
       <div class="t3l-chat-suggestions" aria-label="Câu hỏi gợi ý">
         <button type="button" data-prompt="Nhà hàng mở cửa lúc nào?">Giờ mở cửa</button>
-        <button type="button" data-prompt="Tư vấn món cho 2 người">Gợi ý món</button>
+        <button type="button" data-prompt="Tư vấn thực đơn cho 2 người">Lên thực đơn</button>
         <button type="button" data-prompt="Tôi muốn kiểm tra bàn trống">Kiểm tra bàn</button>
         <button type="button" data-prompt="Xem lịch đặt bàn của tôi">Lịch đặt của tôi</button>
       </div>
-      <div class="t3l-chat-notice" role="status" aria-live="polite" hidden></div>
+      <div class="t3l-chat-feedback" hidden>
+        <span class="t3l-chat-notice" role="status" aria-live="polite"></span>
+        <button type="button" class="t3l-chat-retry" hidden>Thử lại</button>
+      </div>
       <form class="t3l-chat-form">
         <label for="t3l-chat-text" class="t3l-chat-screen-reader">Tin nhắn của bạn</label>
         <textarea id="t3l-chat-text" rows="2" maxlength="800" placeholder="Nhắn cho trợ lý…" required></textarea>
@@ -35,7 +39,7 @@
     </section>
   </section>
   </aside>
-  <script defer th:src="@{/js/chatbox.js}"></script>
+  <script defer th:src="@{/js/chatbox.js(v=smart-planning)}"></script>
 </th:block>
 </body>
 </html>

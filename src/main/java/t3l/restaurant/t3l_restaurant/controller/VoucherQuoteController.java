@@ -1,5 +1,6 @@
 package t3l.restaurant.t3l_restaurant.controller;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -27,6 +28,7 @@ public class VoucherQuoteController {
   private final VoucherService vouchers;
   private final RestaurantTableRepository tables;
   private final DepositPolicy deposits;
+  private final ReservationDrafts drafts;
 
   @PostMapping("/account/vouchers/quote")
   @PreAuthorize("hasRole('BUYER')")
@@ -50,7 +52,8 @@ public class VoucherQuoteController {
   public Quote quoteReservation(@Valid @ModelAttribute PreorderForm form,
       @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
       @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.TIME) LocalTime time,
-      @RequestParam Integer guests, Authentication authentication) {
+      @RequestParam Integer guests, @RequestParam(required = false) String draft,
+      Authentication authentication, HttpServletRequest request) {
     var gross = preorders.quote(form, null).total();
     var discount = BigDecimal.ZERO;
     if (form.getVoucherCode() != null && !form.getVoucherCode().isBlank()) {
@@ -62,6 +65,13 @@ public class VoucherQuoteController {
     visit.setDate(date);
     visit.setTime(time);
     visit.setGuests(guests);
+    if (draft != null) {
+      var customer = customers.signedInCustomer(authentication);
+      var saved = drafts.read(request.getSession(false), draft, customer == null ? null : customer.getId());
+      if (saved == null) throw new BookingException("time", "Phiên đặt bàn đã hết hạn. Vui lòng mở lại biểu mẫu.");
+      visit.setPreferredKind(saved.getPreferredKind());
+      visit.setPreferredArea(saved.getPreferredArea());
+    }
     return totals(gross, discount, bookings.estimateWebsiteDeposit(visit, gross.subtract(discount)), BigDecimal.ZERO);
   }
 

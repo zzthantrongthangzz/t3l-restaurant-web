@@ -9,8 +9,10 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mongodb.MongoTimeoutException;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -25,8 +27,11 @@ import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.web.servlet.MockMvc;
 import t3l.restaurant.t3l_restaurant.dto.ReservationForm;
+import t3l.restaurant.t3l_restaurant.entity.Dish;
 import t3l.restaurant.t3l_restaurant.entity.RestaurantTable;
+import t3l.restaurant.t3l_restaurant.entity.TableKind;
 import t3l.restaurant.t3l_restaurant.entity.UserAccount;
+import t3l.restaurant.t3l_restaurant.repository.DishRepository;
 import t3l.restaurant.t3l_restaurant.repository.FaqRepository;
 import t3l.restaurant.t3l_restaurant.repository.ReservationRepository;
 import t3l.restaurant.t3l_restaurant.repository.RestaurantTableRepository;
@@ -48,6 +53,7 @@ class ChatWebIntegrationTest {
   @Autowired ReservationService service;
   @Autowired ReservationRepository reservations;
   @Autowired RestaurantTableRepository tables;
+  @Autowired DishRepository dishes;
   @Autowired UserAccountRepository accounts;
   @MockBean ChatStore store;
   @MockBean FaqRepository faqs;
@@ -213,7 +219,102 @@ class ChatWebIntegrationTest {
     var availability = new ChatController.Message("Kiểm tra bàn trống " + form.getDate() + " " + form.getTime() + " cho 19 khách");
     mvc.perform(post("/chat/messages").with(csrf()).contentType(MediaType.APPLICATION_JSON)
         .content(json.writeValueAsString(availability))).andExpect(status().isOk()).andExpect(jsonPath("$.draft").value(false))
-        .andExpect(jsonPath("$.text").value(containsString("không còn bàn phù hợp")));
+        .andExpect(jsonPath("$.text").value(containsString("không còn bàn phù hợp")))
+        .andExpect(jsonPath("$.times.length()").value(3));
+  }
+
+  @Test
+  void editsMenuSelectsVipAndRechecksStockAndDepositBeforeBooking() throws Exception {
+    var starter = dish("Gỏi rau QA", "Khai vị", 45_000, true);
+    var main = dish("Gà nướng QA", "Món chính", 120_000, true);
+    var drink = dish("Nước chanh QA", "Đồ uống", 20_000, true);
+    var dessert = dish("Chè sen QA", "Tráng miệng", 30_000, true);
+    var soldOut = dish("Gà hấp đã hết", "Món chính", 1_000, false);
+    var vip = new RestaurantTable();
+    vip.configure("CHAT-PLAN-VIP", "Phòng VIP", "VIP", 30, true);
+    tables.save(vip);
+    var standard = new RestaurantTable();
+    standard.configure("CHAT-PLAN-M", "Sảnh chính", "MEDIUM", 8, true);
+    tables.save(standard);
+
+    var buyer = customer();
+    var session = new MockHttpSession();
+    var identity = user(buyer.getUsername()).roles("BUYER");
+    long before = reservations.count();
+    var initial = prompt(session, buyer, "Tư vấn thực đơn cho 4 người ngân sách 2 triệu");
+    var offer = initial.path("menus").get(0);
+    assertThat(offer.path("meal").path("complete").asBoolean()).isTrue();
+    assertThat(offer.path("meal").path("lines").size()).isEqualTo(4);
+    assertThat(offer.path("meal").path("total").decimalValue()).isLessThanOrEqualTo(BigDecimal.valueOf(2_000_000));
+    assertThat(offer.path("meal").path("lines").findValuesAsText("name")).doesNotContain(soldOut.getName());
+    String menu = offer.path("use").path("token").asText();
+    assertThat(choose(session, buyer, menu).path("selected").path("meal").path("lines").size()).isEqualTo(4);
+    mvc.perform(post("/chat/messages").session(session).with(identity).with(csrf()).header("X-Chat-Choice", menu)
+        .contentType(MediaType.APPLICATION_JSON).content("{\"text\":\"Chọn thực đơn\"}")).andExpect(status().isConflict());
+
+    var day = schedule.today().plusDays(8);
+    var start = prompt(session, buyer, "Đặt bàn ngày " + day + " lúc 18h");
+    assertThat(start.path("booking").path("table").asText()).isEqualTo("Bàn vừa");
+    assertThat(start.path("booking").path("deposit").decimalValue()).isEqualByComparingTo(
+        start.path("booking").path("foodTotal").decimalValue().multiply(new BigDecimal("0.70")));
+    String tableToken = java.util.stream.StreamSupport.stream(start.path("tables").spliterator(), false)
+        .filter(option -> option.path("label").asText().equals("Phòng VIP")).findFirst().orElseThrow().path("token").asText();
+    assertThat(choose(session, buyer, tableToken).path("booking").path("table").asText()).isEqualTo("Phòng VIP");
+
+    var edited = prompt(session, buyer, "Đổi số lượng " + main.getName() + " thành 3 phần");
+    assertThat(edited.path("selected").path("meal").path("lines").findValuesAsText("quantity")).contains("3");
+    assertThat(prompt(session, buyer, "Đổi sang 6 người").path("booking").path("guests").asInt()).isEqualTo(6);
+    var later = prompt(session, buyer, "Đổi sang 19 giờ");
+    assertThat(later.path("booking").path("time").asText()).startsWith("19:00");
+    var fewer = prompt(session, buyer, "Bỏ món này");
+    assertThat(fewer.path("selected").path("meal").path("lines").findValuesAsText("name")).doesNotContain(main.getName());
+    assertThat(fewer.path("booking").path("deposit").decimalValue()).isEqualByComparingTo("500000");
+
+    String token = fewer.path("draftToken").asText();
+    drink.setAvailable(false);
+    dishes.save(drink);
+    mvc.perform(post("/chat/booking-draft").session(session).with(identity).with(csrf()).header("X-Chat-Draft", token))
+        .andExpect(status().isConflict()).andExpect(jsonPath("$.error", containsString("hết")));
+    drink.setAvailable(true);
+    dishes.save(drink);
+    var draftResult = mvc.perform(post("/chat/booking-draft").session(session).with(identity).with(csrf()).header("X-Chat-Draft", token))
+        .andExpect(status().isOk()).andReturn();
+    String url = json.readTree(draftResult.getResponse().getContentAsString()).path("url").asText();
+    String draft = url.substring(url.indexOf("draft=") + 6);
+    var draftForm = (ReservationForm) mvc.perform(get(url).session(session).with(identity)).andExpect(status().isOk())
+        .andReturn().getModelAndView().getModel().get("form");
+    assertThat(draftForm.getPreferredKind()).isEqualTo(TableKind.VIP);
+    assertThat(draftForm.getPreorderQuantities()).containsOnlyKeys(starter.getId(), drink.getId(), dessert.getId());
+    assertThat(draftForm.isConsentAccepted()).isFalse();
+
+    var booking = post("/reservations").session(session).with(identity).with(csrf()).param("draft", draft)
+        .param("date", day.toString()).param("time", "19:00").param("guests", "6").param("consentAccepted", "true")
+        .param("preferredKind", "SMALL").param("expectedDeposit", "100");
+    draftForm.getPreorderQuantities().forEach((id, quantity) -> booking.param("preorderQuantities[" + id + "]", quantity.toString()));
+    mvc.perform(booking).andExpect(status().isOk()).andExpect(model().attributeHasFieldErrors("form", "expectedDeposit"));
+    assertThat(reservations.count()).isEqualTo(before);
+  }
+
+  private JsonNode prompt(MockHttpSession session, UserAccount buyer, String text) throws Exception {
+    return exchange(session, buyer, text, null);
+  }
+
+  private JsonNode choose(MockHttpSession session, UserAccount buyer, String token) throws Exception {
+    return exchange(session, buyer, "Chọn phương án", token);
+  }
+
+  private JsonNode exchange(MockHttpSession session, UserAccount buyer, String text, String token) throws Exception {
+    var request = post("/chat/messages").session(session).with(user(buyer.getUsername()).roles("BUYER")).with(csrf())
+        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(new ChatController.Message(text)));
+    if (token != null) request.header("X-Chat-Choice", token);
+    var result = mvc.perform(request).andExpect(status().isOk()).andReturn();
+    return json.readTree(result.getResponse().getContentAsString());
+  }
+
+  private Dish dish(String name, String course, long price, boolean available) {
+    var dish = new Dish();
+    dish.update(name, "", BigDecimal.valueOf(price), "/images/menu/dish-placeholder.svg", null, null, course, available);
+    return dishes.save(dish);
   }
 
   private UserAccount customer() {
