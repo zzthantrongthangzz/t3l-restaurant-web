@@ -7,7 +7,7 @@
     <small th:text="${step.rate + '%'}"></small>
   </li>
 </ol>
-<section th:fragment="metrics(title,rows,primary,secondary)" class="staff-panel analytics-metrics">
+<section th:fragment="metrics(title,rows,primary,secondary)" class="staff-panel analytics-panel analytics-metrics">
   <h2 th:text="${title}"></h2>
   <p th:if="${rows.empty}" class="staff-empty">Chưa có dữ liệu.</p>
   <table th:unless="${rows.empty}" class="analytics-table">
@@ -16,5 +16,18 @@
     <tbody><tr th:each="row : ${rows}"><th scope="row" th:text="${row.label}"></th><td th:text="${row.count}"></td>
       <td th:if="${secondary != null}" th:text="${row.secondary}"></td></tr></tbody>
   </table>
+</section>
+<section th:fragment="meters(title,rows,total,percent)" class="staff-panel analytics-panel">
+  <h2 th:text="${title}"></h2>
+  <p th:if="${rows.empty}" class="staff-empty">Chưa có dữ liệu.</p>
+  <ul th:unless="${rows.empty}" class="analytics-meters">
+    <li th:each="row, index : ${rows}" th:if="${percent or index.index < 8}">
+      <span th:text="${row.label}"></span>
+      <strong th:text="${row.count}"></strong>
+      <meter min="0" th:max="${percent ? total : rows[0].count}" th:value="${row.count}"
+          th:attr="aria-label=${row.label}"></meter>
+      <small th:if="${percent}" th:text="|${#numbers.formatDecimal(100.0 * row.count / total,1,1)}% số phiên|"></small>
+    </li>
+  </ul>
 </section>
 </body></html>

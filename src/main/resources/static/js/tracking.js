@@ -108,10 +108,11 @@
     if (choice !== 'allowed' || !page) return;
     record('PAGE_VIEW');
     if (page === 'vouchers') record('VOUCHER_VIEW');
+    if (page === 'menu' || page === 'booking') void flush();
     if ('IntersectionObserver' in window) {
       observer = new IntersectionObserver(entries => {
         if (document.visibilityState !== 'visible') return;
-        entries.filter(entry => entry.isIntersecting).forEach(entry => {
+        entries.filter(entry => entry.intersectionRatio >= .55).forEach(entry => {
           observer.unobserve(entry.target);
           const dishId = Number(entry.target.dataset.id);
           if (dishId > 0) record('DISH_VIEW', { dishId });

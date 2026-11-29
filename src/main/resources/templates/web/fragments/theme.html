@@ -17,7 +17,7 @@
     <th:block th:unless="${themeOnly}">
       <script defer th:src="@{/js/navigation.js(v=form-attributes)}"></script>
       <script async sec:authorize="isAnonymous() or hasRole('BUYER')"
-              th:src="@{/js/tracking.js}" th:attr="data-endpoint=@{/tracking/}"></script>
+              th:src="@{/js/tracking.js(v=analytics)}" th:attr="data-endpoint=@{/tracking/}"></script>
     </th:block>
   </th:block>
   <th:block th:fragment="assets">

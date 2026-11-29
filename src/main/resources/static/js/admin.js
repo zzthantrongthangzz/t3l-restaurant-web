@@ -2,6 +2,7 @@ window.t3lPage.register(({ signal }) => {
   const adminMenu = document.querySelector('.admin-toggle');
   if (adminMenu) {
     const navigation = document.getElementById(adminMenu.getAttribute('aria-controls'));
+    navigation.querySelector('.admin-nav-link[aria-current="page"]')?.closest('.admin-nav-group')?.setAttribute('open', '');
     const small = matchMedia('(max-width: 900px)');
     const update = (open) => {
       adminMenu.hidden = !small.matches;

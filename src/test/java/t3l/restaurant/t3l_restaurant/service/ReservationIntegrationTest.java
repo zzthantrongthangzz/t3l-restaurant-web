@@ -18,7 +18,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -26,15 +25,17 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionTemplate;
+import t3l.restaurant.t3l_restaurant.LocalDatabaseTest;
 import t3l.restaurant.t3l_restaurant.dto.ReservationForm;
 import t3l.restaurant.t3l_restaurant.entity.Reservation;
 import t3l.restaurant.t3l_restaurant.entity.RestaurantTable;
+import t3l.restaurant.t3l_restaurant.entity.TableKind;
 import t3l.restaurant.t3l_restaurant.entity.UserAccount;
 import t3l.restaurant.t3l_restaurant.repository.ReservationRepository;
 import t3l.restaurant.t3l_restaurant.repository.RestaurantTableRepository;
 import t3l.restaurant.t3l_restaurant.repository.UserAccountRepository;
 
-@SpringBootTest
+@LocalDatabaseTest
 @AutoConfigureMockMvc
 class ReservationIntegrationTest {
   @Autowired ReservationService service;
@@ -119,7 +120,8 @@ class ReservationIntegrationTest {
 
   @Test
   void validatesCapacityContactAndUnknownArea() {
-    assertThrows(BookingException.class, () -> service.create(form(LocalTime.of(18, 0), 20, "")));
+    var overCapacity = form(LocalTime.of(18, 0), TableKind.MAX_CAPACITY + 1, "");
+    assertEquals("guests", assertThrows(BookingException.class, () -> service.create(overCapacity)).getField());
     assertThrows(BookingException.class, () -> service.create(form(LocalTime.of(18, 0), 2, "Unknown area")));
     var invalid = form(LocalTime.of(18, 0), 2, "");
     invalid.setGuestPhone("----------");

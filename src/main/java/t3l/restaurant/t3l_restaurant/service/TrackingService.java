@@ -38,10 +38,11 @@ public class TrackingService {
   private static final Set<String> DISH_EVENTS = Set.of("DISH_VIEW", "DISH_CLICK", "CART_ADD", "CART_REMOVE", "CART_QUANTITY");
   private static final org.slf4j.Logger LOG = LoggerFactory.getLogger(TrackingService.class);
 
-  private record Actor(String browser, Long user) {
+  private record Actor(String browser, Long user, String device) {
     String kind() { return user == null ? "GUEST" : "BUYER"; }
   }
   private record Flow(String id, String browser, LocalDateTime touched) {}
+  private record BatchResult(boolean accepted, boolean openedBooking) {}
   private final TrackingRepository repository;
   private final DishRepository dishes;
   private final CustomerAccountService accounts;
@@ -74,7 +75,8 @@ public class TrackingService {
 
   public String preference(HttpServletRequest request, Authentication auth) {
     if (!eligible(auth)) return "disabled";
-    if (browser(request) != null) return "allowed";
+    String browser = browser(request);
+    if (browser != null) return repository.revoked(browser) ? "denied" : "allowed";
     return "off".equals(cookieValue(request)) ? "denied" : "unset";
   }
 
@@ -86,7 +88,7 @@ public class TrackingService {
     }));
     String value = "off";
     if (allowed) {
-      String id = browser == null ? UUID.randomUUID().toString() : browser;
+      String id = browser == null || repository.revoked(browser) ? UUID.randomUUID().toString() : browser;
       String payload = id + "." + Instant.now().plus(Duration.ofDays(RETENTION_DAYS)).getEpochSecond();
       value = payload + "." + signature(payload);
     }
@@ -106,34 +108,38 @@ public class TrackingService {
         && flow.touched().plusMinutes(IDLE_MINUTES).isAfter(now) ? flow : null;
     boolean bookingActivity = activeFlow != null && batch.events().stream()
         .anyMatch(event -> "ACTIVE".equals(event.type()) && "booking".equals(event.page()) && event.seconds() != null);
-    boolean accepted = locked(actor.browser(), () -> {
+    var result = locked(actor.browser(), () -> {
+      if (repository.revoked(actor.browser())) return new BatchResult(true, false);
       Visit visit = visit(actor, now);
       boolean newWindow = visit.window() == null || !visit.window().plusMinutes(1).isAfter(now);
       int count = newWindow ? 0 : visit.requests();
-      if (count >= 12) return false;
-      repository.update(visit.id(), actor.user(), now, newWindow ? now : visit.window(), count + 1);
+      if (count >= 12) return new BatchResult(false, false);
+      repository.update(visit.id(), actor.user(), actor.device(), now, newWindow ? now : visit.window(), count + 1);
       List<Dish> catalog = batch.events().stream().anyMatch(event -> requiresCatalog(event.type()))
           ? dishes.findByAvailableTrueOrderByCategoryNameAscNameAsc() : List.of();
       Map<Long,Dish> byId = new HashMap<>();
       catalog.forEach(dish -> byId.put(dish.getId(), dish));
       var keywords = catalog.stream().flatMap(dish -> java.util.stream.Stream.of(dish.getName(), dish.getCategoryName()))
           .filter(Objects::nonNull).map(TrackingService::normalize).distinct().toList();
+      boolean openedBooking = false;
       for (var input : batch.events()) {
         Event event = validate(input, byId, keywords, catalog);
         if (event != null && bookingActivity && "ACTIVE".equals(event.type()) && "booking".equals(event.page())) {
           event = new Event(event.key(), event.type(), event.page(), null, null, null,
               event.seconds(), activeFlow.id(), null, null);
         }
-        if (event != null) repository.save(visit.id(), actor.kind(), now, event);
+        if (event != null && repository.save(visit.id(), actor.kind(), now, event)
+            && "PAGE_VIEW".equals(event.type()) && "booking".equals(event.page())) openedBooking = true;
       }
-      return true;
+      return new BatchResult(true, openedBooking);
     });
-    if (accepted && bookingActivity) {
+    if (result.accepted() && bookingActivity) {
       synchronized (session) {
         if (session.getAttribute(FLOW) == activeFlow) session.setAttribute(FLOW, new Flow(activeFlow.id(), actor.browser(), now));
       }
     }
-    return accepted;
+    if (result.openedBooking()) booking(request, auth, false, null);
+    return result.accepted();
   }
 
   private boolean requiresCatalog(String type) {
@@ -175,9 +181,10 @@ public class TrackingService {
       Actor actor = actor(request, auth);
       if (actor == null) return;
       locked(actor.browser(), () -> {
+        if (repository.revoked(actor.browser())) return null;
         LocalDateTime now = now();
         Visit visit = visit(actor, now);
-        repository.update(visit.id(), actor.user(), now, visit.window(), visit.requests());
+        repository.update(visit.id(), actor.user(), actor.device(), now, visit.window(), visit.requests());
         repository.save(visit.id(), actor.kind(), now,
             new Event("chat:" + UUID.randomUUID(), "CHAT_MESSAGE", "chat", null, null, null, null, null, null, null));
         return null;
@@ -201,9 +208,10 @@ public class TrackingService {
         Flow flow = current instanceof Flow previous && previous.browser().equals(actor.browser())
             && previous.touched().plusMinutes(IDLE_MINUTES).isAfter(now)
             ? new Flow(previous.id(), actor.browser(), now) : new Flow(UUID.randomUUID().toString(), actor.browser(), now);
-        locked(actor.browser(), () -> {
+        boolean recorded = locked(actor.browser(), () -> {
+          if (repository.revoked(actor.browser())) return false;
           Visit visit = visit(actor, now);
-          repository.update(visit.id(), actor.user(), now, visit.window(), visit.requests());
+          repository.update(visit.id(), actor.user(), actor.device(), now, visit.window(), visit.requests());
           writeStage(visit.id(), actor.kind(), now, flow.id(), "BOOKING_START", null, null);
           if (selected || submitted != null) writeStage(visit.id(), actor.kind(), now, flow.id(), "TABLE_SELECTED", null, null);
           if (current instanceof Flow previous && previous.id().equals(flow.id()) && submitted == null) {
@@ -214,8 +222,9 @@ public class TrackingService {
           if (submitted != null) writeStage(visit.id(), actor.kind(), now, flow.id(), "BOOKING_SUBMITTED",
               submitted.getId(), submitted.getDepositAmount().signum() > 0);
           if (submitted != null && voucherApplied) writeStage(visit.id(), actor.kind(), now, flow.id(), "VOUCHER_APPLY", submitted.getId(), null);
-          return null;
+          return true;
         });
+        if (!recorded) return;
         if (submitted == null) session.setAttribute(FLOW, flow);
         else session.removeAttribute(FLOW);
       }
@@ -227,10 +236,10 @@ public class TrackingService {
       Actor actor = actor(request, auth);
       if (actor == null) return;
       locked(actor.browser(), () -> {
-        if (!repository.ownsSubmission(actor.browser(), reservation)) return null;
+        if (repository.revoked(actor.browser()) || !repository.ownsSubmission(actor.browser(), reservation)) return null;
         LocalDateTime now = now();
         Visit visit = visit(actor, now);
-        repository.update(visit.id(), actor.user(), now, visit.window(), visit.requests());
+        repository.update(visit.id(), actor.user(), actor.device(), now, visit.window(), visit.requests());
         repository.save(visit.id(), actor.kind(), now,
             new Event("payment:" + reservation, "DEPOSIT_START", "confirmation",
                 null, null, null, null, null, reservation, null));
@@ -252,7 +261,7 @@ public class TrackingService {
       repository.end(existing.id(), existing.lastActivity());
     }
     String id = UUID.randomUUID().toString();
-    repository.start(id, actor.browser(), actor.user(), now);
+    repository.start(id, actor.browser(), actor.user(), actor.device(), now);
     return new Visit(id, actor.user(), now, null, 0);
   }
 
@@ -261,7 +270,22 @@ public class TrackingService {
     String browser = browser(request);
     if (browser == null) return null;
     var user = accounts.signedInCustomer(auth);
-    return new Actor(browser, user == null ? null : user.getId());
+    if (user != null && user.getEmail() != null) {
+      String email = user.getEmail().toLowerCase(Locale.ROOT);
+      if (email.endsWith(".test") || email.endsWith(".invalid")
+          || email.startsWith("t3l.886413+") && email.endsWith("@gmail.com")) return null;
+    }
+    return new Actor(browser, user == null ? null : user.getId(), device(request));
+  }
+
+  private String device(HttpServletRequest request) {
+    String agent = Objects.toString(request.getHeader("User-Agent"), "").toLowerCase(Locale.ROOT);
+    if (agent.isBlank()) return null;
+    if (agent.contains("ipad") || agent.contains("tablet") || agent.contains("kindle") || agent.contains("silk/")
+        || agent.contains("android") && !agent.contains("mobile")) return "TABLET";
+    if (agent.contains("mobile") || agent.contains("iphone") || agent.contains("ipod")
+        || "?1".equals(request.getHeader("Sec-CH-UA-Mobile"))) return "MOBILE";
+    return "DESKTOP";
   }
 
   private <T> T locked(String browser, java.util.function.Supplier<T> action) {

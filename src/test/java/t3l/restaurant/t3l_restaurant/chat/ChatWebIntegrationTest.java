@@ -27,6 +27,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import t3l.restaurant.t3l_restaurant.dto.ReservationForm;
 import t3l.restaurant.t3l_restaurant.entity.RestaurantTable;
 import t3l.restaurant.t3l_restaurant.entity.UserAccount;
+import t3l.restaurant.t3l_restaurant.repository.FaqRepository;
 import t3l.restaurant.t3l_restaurant.repository.ReservationRepository;
 import t3l.restaurant.t3l_restaurant.repository.RestaurantTableRepository;
 import t3l.restaurant.t3l_restaurant.repository.UserAccountRepository;
@@ -49,10 +50,12 @@ class ChatWebIntegrationTest {
   @Autowired RestaurantTableRepository tables;
   @Autowired UserAccountRepository accounts;
   @MockBean ChatStore store;
+  @MockBean FaqRepository faqs;
 
   @BeforeEach
   void history() {
     var turns = new ConcurrentHashMap<String, List<ChatStore.Turn>>();
+    when(faqs.findByPublishedTrueOrderByDisplayOrderAsc()).thenReturn(List.of());
     when(store.allow(anyString(), any(), anyInt())).thenReturn(true);
     when(store.history(anyString())).thenAnswer(call -> turns.getOrDefault(call.getArgument(0), List.of()));
     doAnswer(call -> {
@@ -107,7 +110,8 @@ class ChatWebIntegrationTest {
     mvc.perform(get("/tracking/preferences").with(admin)).andExpect(status().isForbidden());
     mvc.perform(post("/chat/messages").with(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON)
         .content("{\"text\":\"Nhà hàng mở cửa lúc nào?\"}"))
-        .andExpect(status().isOk());
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.text", containsString("T3L Restaurant phục vụ từ")));
     mvc.perform(get("/")).andExpect(status().isOk())
         .andExpect(content().string(containsString("t3l-chat-launcher")))
         .andExpect(content().string(containsString("data-endpoint=\"/tracking/\"")))

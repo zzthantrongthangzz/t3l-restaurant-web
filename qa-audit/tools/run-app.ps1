@@ -4,6 +4,7 @@ $runtime = Join-Path $project 'target/t3l-qa-audit-runtime'
 if (!(Test-Path -LiteralPath (Join-Path $runtime 'compose.env'))) { throw 'Initialize the dedicated Docker QA project first.' }
 if (!(Test-Path -LiteralPath (Join-Path $runtime 'app-classpath.txt'))) { throw 'Write the fresh Maven classpath to app-classpath.txt first.' }
 $env:SPRING_PROFILES_ACTIVE = 'qa'
+$env:APP_TRACKING_ENABLED = 'false'
 $env:SERVER_PORT = '18085'
 $env:SERVER_ADDRESS = '127.0.0.1'
 $env:SPRING_DATASOURCE_URL = 'jdbc:mysql://127.0.0.1:23307/t3l_restaurant?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Ho_Chi_Minh&allowPublicKeyRetrieval=true&useSSL=false'

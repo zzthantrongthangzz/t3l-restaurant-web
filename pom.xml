@@ -123,6 +123,10 @@
                 <configuration>
                     <systemPropertyVariables>
                         <app.audit.file>${project.build.directory}/test-security-audit.log</app.audit.file>
+                        <app.jwt.secret>Y3VzdG9tZXItYWNjb3VudHMtdGVzdC1rZXktdGhpcy1pcy1mb3ItdGVzdHMtb25seQ==</app.jwt.secret>
+                        <app.chat.api-key></app.chat.api-key>
+                        <app.chat.vector-uri></app.chat.vector-uri>
+                        <app.reservation-mail.worker-enabled>false</app.reservation-mail.worker-enabled>
                         <sepay.enabled>false</sepay.enabled>
                         <sepay.demo-enabled>false</sepay.demo-enabled>
                     </systemPropertyVariables>

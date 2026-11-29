@@ -3,86 +3,127 @@
 <head th:replace="~{admin/fragments/shell :: head('Phân tích hành vi')}"></head>
 <body class="staff-page admin-page">
 <header th:replace="~{admin/fragments/shell :: header('analytics')}"></header>
-<main data-navigation data-navigation-fragment class="staff-main analytics-page"
-      th:with="filter=${report.filter}, total=${report.summary}">
+<main data-navigation data-navigation-fragment class="staff-main analytics-page">
   <div class="staff-page-heading">
-    <div><h1>Phân tích hành vi</h1><p>Hành vi của khách đã đồng ý phân tích · Giờ Việt Nam</p></div>
-    <a class="staff-button is-outline" th:href="@{/admin/analytics.csv(period=${filter.preset},from=${filter.from},
-         to=${filter.to},actor=${filter.actor},grain=${filter.grain})}" download>Xuất CSV</a>
+    <div><h1>Phân tích hành vi</h1><p>Khách đã đồng ý phân tích · Giờ Việt Nam</p></div>
+    <a th:if="${report != null}" class="staff-button is-outline" th:href="@{/admin/analytics.csv(period=${filter.preset},
+         from=${filter.from},to=${filter.to},actor=${filter.actor},grain=${filter.grain})}" download>Xuất CSV</a>
   </div>
-  <section class="staff-panel">
+  <section class="staff-panel analytics-filter-panel">
     <form class="staff-filters analytics-filters" th:action="@{/admin/analytics}" method="get" aria-label="Bộ lọc phân tích">
-      <label class="staff-field">Khoảng thời gian<select name="period">
+      <label class="staff-field">Khoảng thời gian<select name="period" data-analytics-period>
         <option value="today" th:selected="${filter.preset == 'today'}">Hôm nay</option>
-        <option value="7" th:selected="${filter.preset == '7'}">7 ngày gần nhất</option>
-        <option value="30" th:selected="${filter.preset == '30'}">30 ngày gần nhất</option>
+        <option value="7" th:selected="${filter.preset == '7'}">7 ngày</option>
+        <option value="30" th:selected="${filter.preset == '30'}">30 ngày</option>
         <option value="custom" th:selected="${filter.preset == 'custom'}">Tùy chỉnh</option>
       </select></label>
-      <label class="staff-field">Từ ngày<input type="date" name="from" th:value="${filter.from}" /></label>
-      <label class="staff-field">Đến ngày<input type="date" name="to" th:value="${filter.to}" /></label>
+      <label class="staff-field" data-analytics-date>Từ ngày<input type="date" name="from" th:value="${filter.from}" /></label>
+      <label class="staff-field" data-analytics-date>Đến ngày<input type="date" name="to" th:value="${filter.to}" /></label>
       <label class="staff-field">Đối tượng<select name="actor">
-        <option value="" th:selected="${filter.actor == ''}">Tất cả</option>
+        <option value="" th:selected="${filter.actor == ''}">Tất cả khách</option>
         <option value="GUEST" th:selected="${filter.actor == 'GUEST'}">Khách vãng lai</option>
         <option value="BUYER" th:selected="${filter.actor == 'BUYER'}">Khách đã đăng nhập</option>
       </select></label>
-      <label class="staff-field">Nhóm biểu đồ<select name="grain">
+      <label class="staff-field">Nhóm theo<select name="grain">
         <option value="day" th:selected="${filter.grain == 'day'}">Ngày</option>
         <option value="week" th:selected="${filter.grain == 'week'}">Tuần</option>
         <option value="month" th:selected="${filter.grain == 'month'}">Tháng</option>
       </select></label>
       <button type="submit" class="staff-button">Áp dụng</button>
     </form>
-  </section>
-  <section class="staff-metrics" aria-label="Chỉ số tổng quan">
-    <div class="staff-metric"><span>Tổng lượt truy cập</span><strong th:text="${total.views}"></strong></div>
-    <div class="staff-metric"><span>Khách duy nhất</span><strong th:text="${total.visitors}"></strong></div>
-    <div class="staff-metric"><span>Tổng phiên</span><strong th:text="${total.sessions}"></strong></div>
-    <div class="staff-metric"><span>Hoạt động trung bình / phiên</span><strong th:text="${total.activeAverage + ' giây'}"></strong></div>
-    <div class="staff-metric"><span>Chuyển đổi đặt bàn</span><strong th:text="${total.conversion + '%'}"></strong></div>
-    <div class="staff-metric"><span>Bỏ dở đặt bàn</span><strong th:text="${total.abandonment + '%'}"></strong></div>
+    <p th:if="${analyticsError != null}" class="staff-notice is-error" role="alert" th:text="${analyticsError}"></p>
   </section>
 
-  <section class="staff-panel" aria-labelledby="traffic-title">
-    <h2 id="traffic-title">Lượt truy cập theo thời gian</h2>
-    <p class="staff-empty" th:if="${total.views == 0}">Chưa có lượt truy cập trong khoảng đã chọn.</p>
-    <figure th:if="${total.views > 0}" class="admin-chart">
-      <ol class="analytics-bars admin-bars" tabindex="0" aria-label="Lượt xem từng kỳ">
-        <li th:each="point : ${report.series}" th:title="${point.label + ' · ' + point.count + ' lượt'}">
-          <span class="admin-bar-track" aria-hidden="true"><span class="admin-bar" th:style="|--height:${100.0 * point.count / report.seriesMax}%|"></span></span>
-          <span th:text="${point.label.substring(5)}"></span><span class="admin-sr-only" th:text="${point.count + ' lượt'}"></span>
-        </li>
-      </ol>
-      <details class="staff-disclosure"><summary>Xem số liệu từng kỳ</summary>
-        <dl><div th:each="point : ${report.series}"><dt th:text="${point.label}"></dt><dd th:text="${point.count}"></dd></div></dl>
-      </details>
-    </figure>
-  </section>
+  <th:block th:if="${report != null}" th:with="total=${report.summary}, previous=${report.comparison}">
+    <div class="analytics-context">
+      <strong th:text="|${#temporals.format(filter.from,'dd/MM/yyyy')} – ${#temporals.format(filter.to,'dd/MM/yyyy')}|"></strong>
+      <span th:if="${previous.summary != null}" th:text="|So với ${#temporals.format(previous.from,'dd/MM/yyyy')} – ${#temporals.format(previous.to,'dd/MM/yyyy')}|"></span>
+      <span th:unless="${previous.summary != null}">Kỳ trước nằm ngoài thời hạn lưu dữ liệu.</span>
+      <span class="analytics-sessions" th:text="|${total.sessions} phiên truy cập|" title="Một phiên kết thúc sau 30 phút không hoạt động. Một khách có thể có nhiều phiên."></span>
+    </div>
+    <section class="analytics-kpis" aria-label="Chỉ số tổng quan">
+      <article class="analytics-kpi" th:each="card : ${report.cards}">
+        <div class="analytics-kpi-heading">
+          <h2 th:text="${card.label}"></h2>
+          <details class="analytics-tip">
+            <summary th:attr="aria-label=|Giải thích chỉ số ${card.label}|">i</summary>
+            <p th:text="${card.help}"></p>
+          </details>
+        </div>
+        <strong th:text="${card.value}"></strong>
+        <small th:if="${card.change == null}" class="analytics-change">Chưa có mốc so sánh</small>
+        <small th:if="${card.change != null}" class="analytics-change"
+            th:classappend="${card.change > 0 ? 'is-up' : (card.change < 0 ? 'is-down' : '')}"
+            th:text="${card.change == 0 ? 'Không đổi' : (card.change > 0 ? 'Tăng ' : 'Giảm ') + #numbers.formatDecimal(T(java.lang.Math).abs(card.change),1,1) + ' ' + card.unit}">
+        </small>
+      </article>
+    </section>
 
-  <section class="staff-panel analytics-funnel" aria-labelledby="funnel-title">
-    <h2 id="funnel-title">Phễu chuyển đổi</h2>
-    <p class="staff-muted">Phễu chính đếm theo phiên có lượt xem. Hai nhánh cọc đếm theo yêu cầu đã gửi. Tỷ lệ mỗi bước tính trên bước liền trước.</p>
-    <ol class="analytics-steps" th:replace="~{admin/fragments/analytics :: steps(${report.funnel})}"></ol>
-    <div class="analytics-grid">
-      <section th:each="branch : ${report.branches}">
-        <h3 th:text="${branch.label}"></h3>
-        <ol th:replace="~{admin/fragments/analytics :: steps(${branch.steps})}"></ol>
+    <div class="analytics-charts">
+      <section class="staff-panel analytics-panel" aria-labelledby="traffic-title">
+        <div class="analytics-panel-heading">
+          <h2 id="traffic-title">Xu hướng truy cập</h2>
+          <p class="staff-muted" th:text="${filter.from == filter.to ? 'Lượt xem theo giờ' : (filter.grain == 'week' ? 'Lượt xem theo tuần' : (filter.grain == 'month' ? 'Lượt xem theo tháng' : 'Lượt xem theo ngày'))}"></p>
+        </div>
+        <p class="staff-empty" th:if="${total.views == 0}">Chưa có lượt truy cập trong khoảng đã chọn.</p>
+        <figure th:if="${total.views > 0}" class="analytics-trend" data-analytics-trend>
+          <div class="analytics-trend-chart">
+            <canvas hidden tabindex="0" aria-label="Biểu đồ đường lượt truy cập. Dùng phím mũi tên để xem từng mốc."></canvas>
+            <output data-trend-reading hidden></output>
+          </div>
+          <details class="staff-disclosure">
+            <summary>Xem số liệu theo thời gian</summary>
+            <table class="analytics-table">
+              <thead><tr><th scope="col">Mốc thời gian</th><th scope="col">Lượt xem</th></tr></thead>
+              <tbody><tr th:each="point : ${report.series}" data-trend-point
+                    th:attr="data-label=${point.label},data-count=${point.count}">
+                <th scope="row" th:text="${point.label}"></th><td th:text="${point.count}"></td>
+              </tr></tbody>
+            </table>
+          </details>
+        </figure>
+      </section>
+
+      <section class="staff-panel analytics-panel" aria-labelledby="funnel-title">
+        <div class="analytics-panel-heading">
+          <h2 id="funnel-title">Phễu chuyển đổi</h2>
+          <p class="staff-muted">Các bước theo thứ tự trong cùng một phiên.</p>
+        </div>
+        <p class="staff-empty" th:if="${total.sessions == 0}">Chưa có phiên để phân tích chuyển đổi.</p>
+        <ol th:if="${total.sessions > 0}" class="analytics-funnel">
+          <li th:each="step, index : ${report.funnel}">
+            <div><span th:text="${step.label}"></span><strong th:text="${step.count}"></strong></div>
+            <div th:if="${index.index > 0}" class="analytics-funnel-rate" th:text="|${#numbers.formatDecimal(step.rate,1,1)}% bước trước|"></div>
+            <meter min="0" th:max="${total.sessions}" th:value="${step.count}"
+                th:attr="aria-label=${step.label}"></meter>
+          </li>
+        </ol>
       </section>
     </div>
-    <p class="staff-muted" th:text="${total.abandoned + ' lượt bắt đầu nhưng chưa gửi sau 30 phút không hoạt động. Các yêu cầu đã gửi và đang chờ xử lý vẫn thuộc nhóm đã gửi.'}"></p>
-  </section>
 
-  <div class="analytics-grid">
-    <section th:replace="~{admin/fragments/analytics :: metrics('Khách vãng lai và đã đăng nhập',${report.audiences},'Lượt xem',null)}"></section>
-    <section th:replace="~{admin/fragments/analytics :: metrics('Trang được truy cập nhiều',${report.pages},'Lượt xem','Giây hoạt động')}"></section>
-    <section th:replace="~{admin/fragments/analytics :: metrics('Top 10 món được quan tâm',${report.dishes},'Lượt thấy','Lượt mở chi tiết')}"></section>
-    <section th:replace="~{admin/fragments/analytics :: metrics('Top 10 từ khóa thực đơn',${report.searches},'Lượt tìm',null)}"></section>
-    <section th:replace="~{admin/fragments/analytics :: metrics('Danh mục được quan tâm',${report.categories},'Lượt chọn',null)}"></section>
-    <section th:replace="~{admin/fragments/analytics :: metrics('Khung giờ phổ biến',${report.hours},'Lượt xem',null)}"></section>
-    <section th:replace="~{admin/fragments/analytics :: metrics('Sử dụng AI ChatBox',${report.chat},'Lượt',null)}"></section>
-    <section th:replace="~{admin/fragments/analytics :: metrics('Giỏ món đặt trước',${report.cart},'Thao tác',null)}"></section>
-    <section th:replace="~{admin/fragments/analytics :: metrics('Sơ đồ bàn, thanh toán và voucher',${report.behaviors},'Lượt',null)}"></section>
-  </div>
+    <div class="analytics-grid">
+      <section th:replace="~{admin/fragments/analytics :: metrics('Trang được truy cập nhiều',${report.pages},'Lượt xem',null)}"></section>
+      <section th:replace="~{admin/fragments/analytics :: metrics('Món được xem nhiều',${report.dishes},'Lượt thấy','Mở chi tiết')}"></section>
+      <section th:replace="~{admin/fragments/analytics :: meters('Khung giờ phổ biến',${report.hours},${total.views},false)}"></section>
+      <section th:replace="~{admin/fragments/analytics :: meters('Thiết bị truy cập',${report.devices},${total.sessions},true)}"></section>
+    </div>
+    <details th:if="${total.views > 0 or total.bookingStarts > 0}" class="staff-panel staff-disclosure analytics-extra">
+      <summary>Chỉ số hành vi chi tiết</summary>
+      <div class="analytics-grid">
+        <section th:replace="~{admin/fragments/analytics :: metrics('Khách vãng lai và đã đăng nhập',${report.audiences},'Lượt xem',null)}"></section>
+        <section th:replace="~{admin/fragments/analytics :: metrics('Từ khóa thực đơn',${report.searches},'Lượt tìm',null)}"></section>
+        <section th:replace="~{admin/fragments/analytics :: metrics('Danh mục được quan tâm',${report.categories},'Lượt chọn',null)}"></section>
+        <section th:replace="~{admin/fragments/analytics :: metrics('Sử dụng AI ChatBox',${report.chat},'Lượt',null)}"></section>
+        <section th:replace="~{admin/fragments/analytics :: metrics('Giỏ món đặt trước',${report.cart},'Thao tác',null)}"></section>
+        <section th:replace="~{admin/fragments/analytics :: metrics('Sơ đồ bàn, thanh toán và voucher',${report.behaviors},'Lượt',null)}"></section>
+        <section th:each="branch : ${report.branches}" class="staff-panel analytics-panel">
+          <h2 th:text="${branch.label}"></h2>
+          <ol th:replace="~{admin/fragments/analytics :: steps(${branch.steps})}"></ol>
+        </section>
+      </div>
+      <p class="staff-muted" th:text="|${total.abandoned} lượt bắt đầu nhưng chưa gửi sau 30 phút không hoạt động.|"></p>
+    </details>
+  </th:block>
 </main>
-
 </body>
 </html>

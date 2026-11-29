@@ -19,6 +19,7 @@ import t3l.restaurant.t3l_restaurant.entity.UserAccount;
 import t3l.restaurant.t3l_restaurant.repository.UserAccountRepository;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -38,6 +39,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 class AdminWorkspaceIntegrationTest {
   private static final String PASSWORD = "Local-Pass-QA-123";
+  private static final String MENU_LINK = "(?s).*<a\\b[^>]*href=\"/menu\"[^>]*>(?:(?!</a>).)*"
+      + "<span\\b[^>]*>Thực đơn</span>\\s*</a>.*";
   @Autowired MockMvc mvc;
   @Autowired JdbcTemplate jdbc;
   @Autowired ReservationService bookings;
@@ -97,7 +100,7 @@ class AdminWorkspaceIntegrationTest {
     mvc.perform(get("/menu").with(user("staff").roles("STAFF"))).andExpect(status().isOk())
         .andExpect(content().string(not(containsString(editPath))));
     mvc.perform(get(editPath).with(user("staff").roles("STAFF"))).andExpect(status().isForbidden());
-    admin(get("/admin/dashboard")).andExpect(content().string(containsString("href=\"/menu\">Thực đơn")));
+    admin(get("/admin/dashboard")).andExpect(content().string(matchesPattern(MENU_LINK)));
     admin(get("/menu")).andExpect(content().string(containsString(editPath)))
         .andExpect(content().string(containsString("<small>Quản trị viên</small>")));
     admin(get(editPath)).andExpect(status().isOk())
@@ -241,7 +244,7 @@ class AdminWorkspaceIntegrationTest {
     var session = (MockHttpSession) mvc.perform(post("/staff/login").with(csrf()).param("username", "qa-staff").param("password", PASSWORD))
         .andExpect(redirectedUrl("/staff/dashboard")).andReturn().getRequest().getSession(false);
     mvc.perform(get("/staff/dashboard").session(session)).andExpect(status().isOk())
-        .andExpect(content().string(containsString("href=\"/menu\">Thực đơn")))
+        .andExpect(content().string(matchesPattern(MENU_LINK)))
         .andExpect(content().string(containsString("<strong>Nhân viên Kiểm thử</strong>")))
         .andExpect(content().string(containsString("<small>Nhân viên</small>")));
     var tokenBody = mvc.perform(post("/api/auth/login").contentType("application/json")
@@ -309,21 +312,26 @@ class AdminWorkspaceIntegrationTest {
         .andExpect(flash().attributeExists("notice"));
     mvc.perform(get("/menu")).andExpect(content().string(not(containsString("Bít tết QA"))));
 
+    admin(post("/admin/inventory/" + table).param("code", "A01").param("classification", "MEDIUM").param("active", "true"))
+        .andExpect(redirectedUrl("/admin/inventory"));
     long area = id("select id from restaurant_sections where kind='AREA'");
     admin(post("/admin/areas").param("kind", "AREA").param("id", "" + area).param("name", "Sảnh chính"))
         .andExpect(flash().attributeExists("notice"));
     assertThrows(BookingException.class, () -> bookings.create(booking()));
     admin(post("/admin/areas").param("kind", "AREA").param("id", "" + area).param("name", "Sảnh VIP").param("active", "true"))
         .andExpect(flash().attributeExists("notice"));
-    var booking = bookings.create(booking());
+    var form = booking();
+    form.setGuests(6);
+    var booking = bookings.create(form);
     admin(post("/admin/reservations/" + booking.getId() + "/status").param("status", "CONFIRMED").param("from", "detail"))
         .andExpect(redirectedUrl("/admin/reservations/" + booking.getId())).andExpect(flash().attributeExists("notice"));
     admin(get("/admin/reservations/" + booking.getId())).andExpect(status().isOk())
         .andExpect(content().string(containsString("/admin/reservations/" + booking.getId() + "/status")));
     admin(post("/admin/areas").param("kind", "AREA").param("id", "" + area).param("name", "Sảnh VIP"))
         .andExpect(flash().attributeExists("error"));
-    admin(post("/admin/inventory/" + table).param("code", "A01").param("area","Sảnh VIP").param("capacity","2").param("active","true"))
+    admin(post("/admin/inventory/" + table).param("code", "A01").param("classification", "SMALL").param("active", "true"))
         .andExpect(status().isOk()).andExpect(content().string(containsString("giảm sức chứa")));
+    assertEquals(8, jdbc.queryForObject("select capacity from restaurant_tables where id=?", Integer.class, table));
 
     admin(settings("17:00", "")).andExpect(status().isOk()).andExpect(content().string(containsString("Giờ mới nằm ngoài lịch")));
     admin(settings("23:00", "javascript:alert(1)")).andExpect(status().isOk()).andExpect(content().string(containsString("URL HTTPS")));

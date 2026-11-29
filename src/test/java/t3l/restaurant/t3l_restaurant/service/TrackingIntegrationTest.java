@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.Cookie;
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.UUID;
@@ -43,6 +44,7 @@ class TrackingIntegrationTest {
   @Autowired ReservationRepository reservations;
   @Autowired TrackingService tracking;
   @Autowired TrackingReportService reports;
+  @Autowired TrackingRepository observations;
 
   @BeforeEach
   void clearAnalytics() {
@@ -63,8 +65,9 @@ class TrackingIntegrationTest {
     var privateSearch = event("SEARCH", "menu", null, "0901234567", null);
     var spoof = event("BOOKING_SUBMITTED", "booking", null, null, null);
     var click = event("DISH_CLICK", "menu", dish.getId(), null, null);
+    var dishView = event("DISH_VIEW", "menu", dish.getId(), null, null);
     var active = event("ACTIVE", "menu", null, null, 6);
-    var payload = batch(view, search, privateSearch, spoof, click, active);
+    var payload = batch(view, search, privateSearch, spoof, click, dishView, active);
 
     mvc.perform(post("/tracking/events").with(csrf()).contentType("application/json").content(payload))
         .andExpect(status().isForbidden());
@@ -76,7 +79,7 @@ class TrackingIntegrationTest {
           .andExpect(status().isNoContent());
     }
     assertThat(jdbc.queryForList("SELECT event_type FROM tracking_events", String.class))
-        .containsExactlyInAnyOrder("PAGE_VIEW","SEARCH","DISH_CLICK","ACTIVE");
+        .containsExactlyInAnyOrder("PAGE_VIEW","SEARCH","DISH_CLICK","DISH_VIEW","ACTIVE");
     assertThat(jdbc.queryForObject("SELECT term FROM tracking_events WHERE event_type='SEARCH'", String.class)).isEqualTo("ga");
 
     mvc.perform(post("/tracking/events").cookie(consent).with(csrf()).with(user(uniqueBuyer).roles("BUYER"))
@@ -88,7 +91,7 @@ class TrackingIntegrationTest {
     assertThat(report.summary().visitors()).isEqualTo(1);
     assertThat(report.summary().sessions()).isEqualTo(1);
     assertThat(report.summary().activeAverage()).isEqualTo(6);
-    assertThat(report.dishes()).anyMatch(metric -> metric.secondary()==1);
+    assertThat(report.dishes()).containsExactly(new TrackingReportService.Metric("Gà nướng", 1, 1));
     assertThat(reports.summary(reports.filter("today",null,null,"GUEST","day")).views()).isEqualTo(1);
 
     mvc.perform(get("/tracking/preferences").with(user("local-sms:0900000000").roles("BUYER")))
@@ -102,6 +105,9 @@ class TrackingIntegrationTest {
     assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM tracking_sessions WHERE ended_at IS NOT NULL", Long.class)).isEqualTo(1);
     mvc.perform(post("/tracking/events").cookie(new Cookie("t3l_analytics","off")).with(csrf())
         .contentType("application/json").content(payload)).andExpect(status().isForbidden());
+    mvc.perform(post("/tracking/events").cookie(consent).with(csrf())
+        .contentType("application/json").content(batch(event("PAGE_VIEW","home",null,null,null))))
+        .andExpect(status().isForbidden());
   }
 
   @Test
@@ -170,6 +176,114 @@ class TrackingIntegrationTest {
     tracking.clean();
     assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM tracking_sessions",Long.class)).isEqualTo(1);
     assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM tracking_events",Long.class)).isEqualTo(1);
+  }
+
+  @Test
+  void distinguishesViewsSessionsVisitorsAndOrderedConversionsAndExcludesSeededTraffic() throws Exception {
+    var day = TrackingService.now().toLocalDate().minusDays(2);
+    var at = day.atTime(10, 0);
+    var buyer = accounts.save(UserAccount.customer("Customer", null, null, UUID.randomUUID().toString(), "unused"));
+    observations.start("desktop", "browser-one", buyer.getId(), "DESKTOP", at);
+    observations.start("mobile", "browser-two", buyer.getId(), "MOBILE", at);
+    observations.start("tablet", "browser-three", null, "TABLET", at);
+    observations.start("no-view", "browser-four", null, null, at);
+    observations.start("prior", "browser-one", null, null, at.minusDays(1));
+    observations.start("synthetic", "browser-five", null, "DESKTOP", at);
+    observe("prior", "GUEST", at.minusDays(1), "PAGE_VIEW", "home", null, null);
+    observe("prior", "GUEST", at.minusDays(1), "PAGE_VIEW", "menu", null, null);
+    observe("desktop", "BUYER", at, "PAGE_VIEW", "home", null, null);
+    observe("desktop", "BUYER", at.plusMinutes(1), "PAGE_VIEW", "menu", null, null);
+    observe("desktop", "BUYER", at.plusMinutes(2), "PAGE_VIEW", "menu", null, null);
+    observe("desktop", "BUYER", at.plusMinutes(3), "BOOKING_START", "booking", "flow-one", null);
+    observe("desktop", "BUYER", at.plusMinutes(5), "BOOKING_SUBMITTED", "booking", "flow-one", confirmedBooking());
+    long second = confirmedBooking();
+    observe("desktop", "BUYER", at.plusMinutes(6), "BOOKING_START", "booking", "flow-two", null);
+    observe("desktop", "BUYER", at.plusMinutes(7), "BOOKING_SUBMITTED", "booking", "flow-two", second);
+    observe("desktop", "BUYER", at.plusMinutes(8), "BOOKING_SUBMITTED", "booking", "flow-two", second);
+    observe("mobile", "BUYER", at, "PAGE_VIEW", "home", null, null);
+    observe("mobile", "BUYER", at.plusMinutes(1), "BOOKING_START", "booking", "direct", null);
+    observe("mobile", "BUYER", at.plusMinutes(2), "BOOKING_SUBMITTED", "booking", "direct", confirmedBooking());
+    observe("tablet", "GUEST", at, "BOOKING_START", "booking", "before-menu", null);
+    observe("tablet", "GUEST", at.plusMinutes(1), "PAGE_VIEW", "menu", null, null);
+    observe("no-view", "GUEST", at, "ACTIVE", "home", null, null);
+    observations.save("synthetic", "GUEST", at,
+        new TrackingRepository.Event("hanh-trinh:9:1","PAGE_VIEW","menu",null,null,null,null,null,null,null));
+    observe("synthetic", "ADMIN", at, "PAGE_VIEW", "home", null, null);
+    observe("synthetic", "STAFF", at, "PAGE_VIEW", "home", null, null);
+
+    var report = reports.report(reports.filter("custom", day, day, "", "day"));
+    assertThat(report.summary().views()).isEqualTo(5);
+    assertThat(report.summary().sessions()).isEqualTo(3);
+    assertThat(report.summary().visitors()).isEqualTo(2);
+    assertThat(report.summary().menuViews()).isEqualTo(3);
+    assertThat(report.summary().bookingStarts()).isEqualTo(3);
+    assertThat(report.summary().bookings()).isEqualTo(3);
+    assertThat(report.summary().conversion()).isEqualTo(66.7);
+    assertThat(report.funnel()).extracting(TrackingReportService.Step::count).containsExactly(3L, 2L, 1L, 1L);
+    assertThat(report.devices()).extracting(TrackingReportService.Metric::label)
+        .containsExactlyInAnyOrder("Máy tính", "Máy tính bảng", "Điện thoại");
+    assertThat(report.hours().getFirst()).isEqualTo(new TrackingReportService.Metric("10:00", 5));
+    assertThat(report.series().get(10).count()).isEqualTo(5);
+    assertThat(report.comparison().summary().views()).isEqualTo(2);
+    assertThat(report.cards().getFirst().change()).isEqualTo(150);
+    assertThat(reports.summary(reports.filter("custom", day.minusDays(1), day, "", "day")).visitors()).isEqualTo(2);
+    mvc.perform(get("/admin/analytics").param("period","custom").param("from",day.toString()).param("to",day.toString())
+        .with(user("admin").roles("ADMIN"))).andExpect(status().isOk())
+        .andExpect(content().string(containsString("data-analytics-trend")))
+        .andExpect(content().string(containsString("Máy tính bảng")));
+  }
+
+  @Test
+  void tracksBookingEntryOnceOnlyForConsentingCustomers() throws Exception {
+    var session = new MockHttpSession();
+    var open = batch(event("PAGE_VIEW","booking",null,null,null));
+    mvc.perform(post("/tracking/events").session(session).with(csrf()).contentType("application/json").content(open))
+        .andExpect(status().isForbidden());
+    assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM tracking_sessions", Long.class)).isZero();
+    Cookie consent = allow();
+    String tablet = "Mozilla/5.0 (Linux; Android 14; Tablet) AppleWebKit/537.36 Chrome/123.0 Safari/537.36";
+    for (int retry = 0; retry < 2; retry++) {
+      mvc.perform(post("/tracking/events").session(session).with(csrf()).cookie(consent)
+          .header("User-Agent", tablet).contentType("application/json").content(open))
+          .andExpect(status().isNoContent());
+    }
+    var qa = accounts.save(UserAccount.customer("QA", "browser@qa.invalid", null, UUID.randomUUID().toString(), "unused"));
+    mvc.perform(post("/tracking/events").with(user(qa.getUsername()).roles("BUYER")).cookie(consent).with(csrf())
+        .contentType("application/json").content(batch(event("PAGE_VIEW","home",null,null,null))))
+        .andExpect(status().isNoContent());
+    assertThat(jdbc.queryForList("SELECT event_type FROM tracking_events", String.class))
+        .containsExactlyInAnyOrder("PAGE_VIEW", "BOOKING_START");
+    assertThat(jdbc.queryForObject("SELECT device_type FROM tracking_sessions", String.class)).isEqualTo("TABLET");
+  }
+
+  @Test
+  void validatesPresetsAndShowsLocalisedEmptyAndInvalidFiltersOnlyToAdmin() throws Exception {
+    var today = TrackingService.now().toLocalDate();
+    assertThat(reports.filter("today", null, null, "", "day").from()).isEqualTo(today);
+    assertThat(reports.filter("7", null, null, "", "day").from()).isEqualTo(today.minusDays(6));
+    assertThat(reports.filter("30", null, null, "", "day").from()).isEqualTo(today.minusDays(29));
+    var admin = user("admin").roles("ADMIN");
+    mvc.perform(get("/admin/analytics").with(admin)).andExpect(status().isOk())
+        .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+        .andExpect(content().string(containsString("Chưa có lượt truy cập trong khoảng đã chọn.")));
+    mvc.perform(get("/admin/analytics").with(admin).param("period","custom").param("from","incorrect")
+        .param("to",today.toString())).andExpect(status().isBadRequest())
+        .andExpect(content().string(containsString("Chọn khoảng ngày hợp lệ trong 90 ngày gần nhất.")));
+    mvc.perform(get("/admin/analytics").with(admin).param("period","custom").param("from",today.toString())
+        .param("to",today.minusDays(1).toString())).andExpect(status().isBadRequest());
+    mvc.perform(get("/admin/analytics").with(user("employee").roles("STAFF"))).andExpect(status().isForbidden());
+    mvc.perform(get("/admin/analytics.csv").with(user("buyer").roles("BUYER"))).andExpect(status().isForbidden());
+  }
+
+  private void observe(String session, String actor, LocalDateTime when, String type, String page, String flow, Long reservation) {
+    observations.save(session, actor, when,
+        new TrackingRepository.Event(UUID.randomUUID().toString(),type,page,null,null,null,null,flow,reservation,false));
+  }
+
+  private long confirmedBooking() {
+    var reservation = booking();
+    jdbc.update("UPDATE reservations SET status='CONFIRMED' WHERE id=?", reservation.getId());
+    return reservation.getId();
   }
 
   private Reservation booking() {

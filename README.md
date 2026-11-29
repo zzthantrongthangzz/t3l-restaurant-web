@@ -188,7 +188,7 @@ Maven/IntelliJ: mở thư mục gốc hoặc `pom.xml`, dùng JDK 21, sau đó c
 
 ## Phân tích hành vi khách hàng
 
-Quản trị viên xem báo cáo tại `/admin/analytics`. Với volume MySQL đã có, sao lưu database trước khi áp dụng `database/mysql/21_user_tracking.sql`. Docker Compose tự nạp migration khi khởi tạo volume mới.
+Quản trị viên xem báo cáo tại `/admin/analytics`. Với volume MySQL đã có, áp dụng `database/mysql/34_tracking_privacy_and_device.sql` sau `21_user_tracking.sql`. Volume mới đã có các cột thiết bị và thu hồi đồng ý trong script `21_user_tracking.sql`. Phiên cũ thiếu thông tin thiết bị được hiển thị là “Chưa xác định”.
 
 ## Voucher và khuyến mãi
 

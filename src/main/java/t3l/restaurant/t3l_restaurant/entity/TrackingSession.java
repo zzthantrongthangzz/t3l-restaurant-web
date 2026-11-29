@@ -15,9 +15,11 @@ public class TrackingSession {
   @Id @Column(length = 36) private String id;
   @Column(nullable = false, length = 36) private String browserId;
   private Long userId;
+  @Column(length = 12) private String deviceType;
   @Column(nullable = false) private LocalDateTime startedAt;
   @Column(nullable = false) private LocalDateTime lastActivityAt;
   private LocalDateTime endedAt;
+  private LocalDateTime consentRevokedAt;
   private LocalDateTime requestWindow;
   private int requestCount;
 }

@@ -4,10 +4,13 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import lombok.RequiredArgsConstructor;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Controller;
+import org.springframework.transaction.TransactionException;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
@@ -30,7 +33,11 @@ public class AdminReportingController {
   @GetMapping({"", "/dashboard"})
   public String dashboard(@RequestParam(defaultValue = "day") String period, Model model) {
     model.addAttribute("dashboard", reports.dashboard(period));
-    model.addAttribute("traffic", tracking.summary(tracking.filter("today", null, null, "", "day")));
+    try {
+      model.addAttribute("traffic", tracking.summary(tracking.filter("today", null, null, "", "day")));
+    } catch (DataAccessException | TransactionException error) {
+      LoggerFactory.getLogger(AdminReportingController.class).warn("Could not load overview analytics: {}", error.getClass().getSimpleName());
+    }
     return "admin/dashboard";
   }
 

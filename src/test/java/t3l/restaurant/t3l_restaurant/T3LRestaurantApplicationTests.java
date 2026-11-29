@@ -1,9 +1,10 @@
 package t3l.restaurant.t3l_restaurant;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 
-@SpringBootTest
+@LocalDatabaseTest
+@AutoConfigureMockMvc
 class T3LRestaurantApplicationTests {
 
   @Test

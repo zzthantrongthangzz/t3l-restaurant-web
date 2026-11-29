@@ -1,6 +1,8 @@
 package t3l.restaurant.t3l_restaurant.service;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import java.time.*;
@@ -10,7 +12,6 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -18,11 +19,12 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionTemplate;
+import t3l.restaurant.t3l_restaurant.LocalDatabaseTest;
 import t3l.restaurant.t3l_restaurant.dto.*;
 import t3l.restaurant.t3l_restaurant.entity.*;
 import t3l.restaurant.t3l_restaurant.repository.*;
 
-@SpringBootTest
+@LocalDatabaseTest
 @AutoConfigureMockMvc
 class ReservationLookupIntegrationTest {
   @Autowired ReservationService bookings;
@@ -137,8 +139,8 @@ class ReservationLookupIntegrationTest {
   @Test void validatesNewTimeCapacityAreaAndNoOpWithoutSavingRequest() {
     var booking = book(LocalTime.of(18, 0)); var form = change(); form.setTime(LocalTime.of(20, 30));
     assertThrows(BookingException.class, () -> management.requestChange(booking.getCode(), form));
-    form.setTime(LocalTime.of(18, 0)); form.setGuests(20);
-    assertThrows(BookingException.class, () -> management.requestChange(booking.getCode(), form));
+    form.setTime(LocalTime.of(18, 0)); form.setGuests(TableKind.MAX_CAPACITY + 1);
+    assertEquals("guests", assertThrows(BookingException.class, () -> management.requestChange(booking.getCode(), form)).getField());
     form.setGuests(2); form.setPreferredArea("Unknown area");
     assertThrows(BookingException.class, () -> management.requestChange(booking.getCode(), form));
     form.setPreferredArea(""); form.setDate(date);
@@ -227,5 +229,36 @@ class ReservationLookupIntegrationTest {
             .param("date", date.plusDays(1).toString()).param("time", "20:30").param("guests", "2"))
         .andExpect(status().isOk()).andExpect(model().attributeHasFieldErrors("changeForm", "time"));
     assertEquals(date, bookings.findByCode(booking.getCode()).getReservationDate());
+  }
+
+  @Test
+  void verifiedGuestCancellationKeepsTheTableUntilStaffApproves() throws Exception {
+    var booking = book(LocalTime.of(18, 0));
+    bookings.updateStatus(booking.getId(), "CONFIRMED");
+    var guest = new MockHttpSession();
+    verify(guest, booking.getCode());
+
+    mvc.perform(post("/reservations/lookup/{code}/cancel", booking.getCode()).session(guest)
+            .param("_csrf", csrf(guest)).param("reason", "Thay đổi kế hoạch"))
+        .andExpect(redirectedUrl("/reservations/lookup?code=" + booking.getCode()))
+        .andExpect(flash().attributeExists("lookupNotice"));
+    var request = management.history(booking.getId()).getFirst();
+    assertEquals("PENDING", request.getStatus());
+    assertEquals("CONFIRMED", bookings.findByCode(booking.getCode()).getStatus());
+    Long tableId = booking.getTable().getId();
+    var start = booking.getStartsAt();
+    var end = booking.effectiveEndsAt(schedule.getDurationMinutes());
+    assertTrue(bookings.blockingByTable(start, end).containsKey(tableId));
+    mvc.perform(get("/reservations/lookup").session(guest).param("code", booking.getCode()))
+        .andExpect(status().isOk()).andExpect(content().string(containsString("Chờ nhân viên duyệt")));
+
+    var staff = new MockHttpSession();
+    mvc.perform(post("/staff/reservations/requests/{id}/review", request.getId()).session(staff)
+            .with(user("test-staff").roles("STAFF")).param("_csrf", csrf(staff)).param("decision", "APPROVE"))
+        .andExpect(redirectedUrl("/staff/reservations")).andExpect(flash().attributeExists("notice"));
+    assertEquals("CANCELLED", bookings.findByCode(booking.getCode()).getStatus());
+    assertFalse(bookings.blockingByTable(start, end).containsKey(tableId));
+    mvc.perform(get("/reservations/lookup").session(guest).param("code", booking.getCode()))
+        .andExpect(status().isOk()).andExpect(content().string(containsString("Đã duyệt")));
   }
 }

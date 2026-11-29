@@ -127,7 +127,7 @@ const mavenPath = path.join(runtime,'maven-suite.log');
 const maven = fs.existsSync(mavenPath) ? fs.readFileSync(mavenPath,'utf8') : '';
 const mavenOutput = maven.split(/\r?\n/).filter(line=>/Tests run:|^\[ERROR\]   \w+Test\./.test(line) && line.length<370);
 write('playwright-report/maven-summary.txt', ['Maven suite (lược bỏ response dump, dữ liệu fixture và token)', ...mavenOutput].join('\n'));
-const latestMaven = mavenOutput.filter(line=>/^\[(ERROR|INFO)\] Tests run: \d+, Failures: \d+, Errors: \d+, Skipped: \d+\s*$/.test(line)).at(-1);
+const latestMaven = mavenOutput.filter(line=>/^\[(ERROR|WARNING|INFO)\] Tests run: \d+, Failures: \d+, Errors: \d+, Skipped: \d+\s*$/.test(line)).at(-1);
 const mavenTotals = latestMaven?.match(/Tests run: (\d+), Failures: (\d+), Errors: (\d+), Skipped: (\d+)/)?.slice(1).map(Number);
 const levels = ['Critical', 'High', 'Medium', 'Low'];
 const report = [
@@ -137,11 +137,11 @@ const report = [
   `- Playwright dùng Chromium để kiểm tra trực tiếp. Ma trận màn hình có **${layout.length}/${planned}** lần ghi nhận. ${statusSummary(layout)}. Chưa ghi nhận **${Math.max(0,planned-layout.length)}** lần.`,
   `- Thao tác và kiểm tra phân quyền có **${actions.length}** mục đã ghi nhận. ${statusSummary(actions)}.`,
   `- Tệp minh chứng full-page **${screenshots}** ảnh JPEG. Hồ sơ phiên trình duyệt, mật khẩu, OTP và log SMTP gốc nằm ngoài gói báo cáo.`,
-  `- Maven trên schema QA riêng **${mavenTotals ? `${mavenTotals[0]} ca · PASS ${mavenTotals[0]-mavenTotals[1]-mavenTotals[2]-mavenTotals[3]} · FAIL ${mavenTotals[1]+mavenTotals[2]} · NOT TESTED ${mavenTotals[3]} (bộ test bỏ qua)` : 'NOT TESTED'}**. [Tóm tắt Maven đã lọc](playwright-report/maven-summary.txt).`,
+  `- Maven **${mavenTotals ? `${mavenTotals[0]} ca · PASS ${mavenTotals[0]-mavenTotals[1]-mavenTotals[2]-mavenTotals[3]} · FAIL ${mavenTotals[1]+mavenTotals[2]} · NOT TESTED ${mavenTotals[3]} (ca bị bỏ qua)` : 'NOT TESTED'}**. [Tóm tắt Maven đã lọc](playwright-report/maven-summary.txt).`,
   '- `PASS` xác nhận đúng các bước và điều kiện đã nêu. `FAIL` là lần chạy có sai khác. `BLOCKED` thiếu trạng thái hoặc fixture tiên quyết. `NOT TESTED` là hạng mục chưa chạy.', '',
   '## Môi trường', '',
   '- `git ls-remote origin refs/heads/main` xác nhận cùng commit với checkout. Trình duyệt kiểm tra HTTP công khai của dịch vụ có sẵn tại `localhost:8085`.',
-  '- Toàn bộ thao tác ghi và ảnh nghiệp vụ dùng bản QA từ cùng checkout ở `127.0.0.1:18085`. MySQL mới ở `23307`, MongoDB mới ở `27028`. Maven dùng schema `t3l_audit_maven` độc lập.',
+  '- Toàn bộ thao tác ghi và ảnh nghiệp vụ Playwright dùng bản QA từ cùng checkout ở `127.0.0.1:18085`. MySQL mới ở `23307`, MongoDB mới ở `27028`.',
   '- SMTP chạy loopback và chỉ nhận `qa.invalid`, không relay. SePay dùng DEMO với feed giao dịch rỗng trên loopback. Playwright thay yêu cầu ảnh VietQR bằng ảnh QA. Thanh toán tiền mặt trong báo cáo là ghi thử vào sổ QA.',
   '- Sau khi Staff xác nhận, công cụ chỉnh ngày giờ của đúng lượt đặt tổng hợp trong DB QA sang khung nhận bàn. Các thao tác nhận bàn, thêm món, chốt đơn, xác nhận tiền mặt và đóng ca được thực hiện qua giao diện.',
   '- CSS/HTML và giao diện được đo tại 1920×1080, 1366×768, 768×1024, 390×844 cho cả Light và Dark. Thao tác nghiệp vụ theo ma trận riêng, không lặp giao dịch ở mọi viewport.',
@@ -161,11 +161,8 @@ if (!sequence) report.push('| — | — | — | — | — | Chưa có vấn đ�
 report.push('', '## Thao tác và các ca cần xác minh tiếp', '',
   '| Role | Ca | Route | Kết quả | Quan sát | Minh chứng |', '|---|---|---|---|---|---|');
 for (const row of actions) report.push(`| ${row.role} | ${row.id} | \`${md(row.route)}\` | ${row.status} | ${md(row.detail ?? row.reason ?? (row.http ? `HTTP ${row.http}` : null))} | ${screenshot(row)} |`);
-report.push('', '## Kết quả Maven cần rà soát', '',
-  '- Nhóm CustomerAccount có 8 ca FAIL. Nhiều assertion còn yêu cầu đăng nhập hoặc đăng ký SMS OTP. Bộ khôi phục mật khẩu bằng email, gồm ca hết hạn, đã PASS. [Danh sách assertion](playwright-report/maven-summary.txt).',
-  '- Nhóm AdminWorkspace có 3 ca FAIL liên quan chỉnh món, khóa tài khoản nhân viên và đồng bộ thiết lập thực đơn/khu vực. Playwright đã kiểm tra tạo tài khoản và phân quyền theo role. Các assertion đối ứng của ba ca Maven cần kiểm chứng riêng. [Danh sách assertion](playwright-report/maven-summary.txt).',
-  '- Hai ca FAIL ở Reservation và ReservationLookup kỳ vọng từ chối khu vực không tồn tại. Kiểm tra hợp đồng xử lý lựa chọn khu vực và đồng bộ lại validation hoặc kỳ vọng test. [Danh sách assertion](playwright-report/maven-summary.txt).',
-  '- Ca dùng Atlas Vector Search được bỏ qua vì QA thiếu cấu hình Atlas. Trạng thái **NOT TESTED**.',
+report.push('', '## Kết quả Maven', '',
+  '- Số ca đạt, lỗi và bị bỏ qua lấy từ lần chạy Maven trong tệp log. [Chi tiết theo lớp kiểm thử](playwright-report/maven-summary.txt).',
   '', '## Chưa bao phủ', '',
   '- **NOT TESTED** toàn bộ nút/form CRUD quản trị, tải ảnh Cloudinary, xác thực Google thật, SMS thật, thanh toán chuyển khoản thật, callback SePay thật, cuộc hội thoại Gemini thật và mọi tổ hợp lỗi mạng/tải chậm.',
   '- **NOT TESTED** tất cả nhánh của phân trang, lọc kết hợp, toàn bộ modal ở tám tổ hợp, thao tác bàn nâng cao (chuyển bàn/hủy/khách không đến), mọi tình huống voucher, công nợ, hoàn cọc và hàng loạt yêu cầu thay đổi đặt bàn.',

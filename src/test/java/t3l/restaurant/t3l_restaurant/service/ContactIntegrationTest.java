@@ -9,19 +9,19 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.test.web.servlet.MockMvc;
+import t3l.restaurant.t3l_restaurant.LocalDatabaseTest;
 import t3l.restaurant.t3l_restaurant.config.RestaurantInfo;
 import t3l.restaurant.t3l_restaurant.dto.ContactForm;
 import t3l.restaurant.t3l_restaurant.entity.ContactMessage;
 import t3l.restaurant.t3l_restaurant.repository.ContactMessageRepository;
 
-@SpringBootTest
+@LocalDatabaseTest
 @AutoConfigureMockMvc
 class ContactIntegrationTest {
   @Autowired MockMvc mvc;
