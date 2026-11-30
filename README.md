@@ -18,6 +18,7 @@ D:\t3l-restaurant-web\
 ├── database/
 │   ├── mysql/                    # Schema, seed và migration MySQL
 │   └── mongodb/                  # Seed MongoDB
+├── postman/                      # Collection và environment kiểm thử API
 ├── src/main/java/...             # Controller, service, entity, repository, security
 ├── src/main/resources/
 │   ├── templates/                # Thymeleaf: web, auth, admin, staff
@@ -29,7 +30,7 @@ D:\t3l-restaurant-web\
 └── pom.xml                       # Maven project duy nhất
 ```
 
-Theo hướng dẫn thực hành, Spring MVC nhận yêu cầu tại controller, kiểm tra DTO/form, xử lý nghiệp vụ trong service và truy cập dữ liệu qua repository. Thymeleaf kết xuất giao diện trên máy chủ. Spring Security dùng session cho web và Bearer JWT cho các API. Có thể thử `GET /api/menu` và `POST /api/auth/login` bằng Postman.
+Theo hướng dẫn thực hành, Spring MVC nhận yêu cầu tại controller, kiểm tra DTO/form, xử lý nghiệp vụ trong service và truy cập dữ liệu qua repository. Thymeleaf kết xuất giao diện trên máy chủ. Spring Security dùng Bearer JWT cho `/api/**` và phiên đăng nhập cho các route web. Xem [Kiểm thử API với Postman](#kiểm-thử-api-với-postman) để chạy các ca kiểm thử.
 
 ## Nghiệp vụ và phân quyền
 
@@ -159,6 +160,71 @@ $env:CHAT_VECTOR_MONGODB_URI = 'mongodb://127.0.0.1:27021/t3l_restaurant?directC
 Nếu mở cửa sổ PowerShell mới, thiết lập lại các biến cho MySQL, MongoDB và cổng website ở phần chạy thực hành trước khi chạy Maven. Khi Atlas Local sẵn sàng, mở <http://localhost:8086/> và chọn **Trợ lý T3L**.
 
 Để chạy cả hai test MongoDB thật, đặt `T3L_CHAT_MONGO_TEST_URI` và `T3L_CHAT_VECTOR_TEST_URI` trỏ vào dịch vụ QA trước khi chạy `.\mvnw.cmd verify`. URI của Atlas phải chứa tên database. Các test này tạo rồi dọn dữ liệu QA riêng.
+
+## Kiểm thử API với Postman
+
+### Khởi động từ bản clone mới
+
+Cài Git, JDK 21, Docker Desktop có Docker Compose hỗ trợ `!override` và Postman Desktop. Maven Wrapper tải Maven và dependencies khi chạy lần đầu. File Compose demo nạp sẵn dữ liệu và tài khoản quản lý khi tạo volume mới. [Tham chiếu về Docker Compose](https://docs.docker.com/reference/compose-file/merge/#replace-value).
+
+Mở Docker Desktop rồi chạy PowerShell.
+
+```powershell
+java -version
+docker compose version
+git clone --branch main https://github.com/zzthantrongthangzz/t3l-restaurant-web.git
+cd t3l-restaurant-web
+if (-not (Test-Path -LiteralPath '.env')) {
+    Copy-Item -LiteralPath '.env.example' -Destination '.env'
+}
+```
+
+Trong `.env`, đặt `MYSQL_PASSWORD`, `MYSQL_ROOT_PASSWORD` và `APP_JWT_SECRET` trước khi khởi động lần đầu. Giữ tên DB và MySQL user mặc định trong `.env.example`. Dùng khóa JWT riêng ở dạng Base64 của ít nhất 32 byte ngẫu nhiên. Có thể để trống cấu hình Gemini, Atlas Local, SMTP, Google và Cloudinary khi chạy bộ ca mặc định.
+
+```powershell
+docker compose -f docker-compose.demo.yml up -d --wait mysql mongodb
+
+$env:MYSQL_URL = 'jdbc:mysql://127.0.0.1:3308/t3l_restaurant?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Ho_Chi_Minh'
+$env:MONGODB_URI = 'mongodb://127.0.0.1:27020/t3l_restaurant'
+$env:SERVER_ADDRESS = '127.0.0.1'
+$env:SERVER_PORT = '8086'
+$env:APP_STAFF_USERNAME = '23729371'
+$env:APP_ADMIN_USERNAME = 'admin'
+$env:TRACKING_ENABLED = 'true'
+$env:SEPAY_ENABLED = 'false'
+$env:SEPAY_DEMO_ENABLED = 'false'
+.\mvnw.cmd '-Dspring-boot.run.arguments=--app.reservation-mail.worker-enabled=false' spring-boot:run
+```
+
+Giữ cửa sổ Maven đang chạy. Trong cửa sổ PowerShell khác, `Invoke-RestMethod http://127.0.0.1:8086/api/menu` sẽ trả danh sách món. Nếu đã có volume demo, tiếp tục dùng mật khẩu MySQL đã cấu hình cho volume đó. Nếu thử trên cổng HTTP khác, nhập cổng tương ứng trong `baseUrl`.
+
+### Import và chạy
+
+1. Trong Postman Desktop, chọn **Import** và mở [Collection T3L Restaurant](postman/T3L-Restaurant.postman_collection.json) cùng [Environment T3L Local](postman/T3L-Local.postman_environment.json).
+2. Chọn environment **T3L Local**. Giữ `baseUrl` mặc định là `http://127.0.0.1:8086`. Điền `staffPassword` và `adminPassword` vào giá trị cục bộ theo [tài khoản thực hành](#database-thực-hành-có-sẵn-hóa-đơn). Nếu dùng tài khoản tự tạo, cập nhật cả username và mật khẩu tương ứng. Dùng tên chưa có trong seed khi muốn Spring Boot tạo tài khoản quản lý với mật khẩu mới.
+3. Mở **T3L Restaurant → Run collection** và chạy một lượt theo thứ tự có sẵn. Nhóm **Xác thực JWT** tự cập nhật `jwtToken` và `adminJwtToken` sau khi đăng nhập thành công. Các nhóm web lấy `JSESSIONID` và CSRF từ phản hồi của ứng dụng. Giữ thiết lập tắt tự động theo redirect của từng request để kiểm tra mã `302`. Nếu dùng **Send** từng request, chạy các bước đăng nhập, lấy CSRF hoặc lấy dữ liệu đầu vào trước theo thứ tự trong Collection. [Hướng dẫn Collection Runner](https://learning.postman.com/docs/tests-and-scripts/running-collections/intro-to-collection-runs/configure-collection-run/).
+4. Nếu dùng dữ liệu khác seed demo, cập nhật `reservationId`, `invoiceReservationId` và `tableId`. `invoiceReservationId` là ID lượt đặt trong đường dẫn thao tác hóa đơn. Để chạy nhóm **Tài khoản BUYER tùy chọn**, điền `buyerPhone` và `buyerPassword` của khách thử nghiệm đã đăng ký bằng số điện thoại. Điền thêm `buyerReservationCode` bằng mã của chính khách đó để kiểm tra quyền xem tiền cọc. Runner bỏ qua các request tùy chọn thiếu dữ liệu.
+
+Có thể chạy qua Newman nếu đã có Node.js. Sửa giá trị trong bản sao `.env.postman.json` đã được Git bỏ qua. Các trường mật khẩu, token và cookie trong file nộp để trống. [Tham chiếu lệnh Newman](https://learning.postman.com/docs/collections/using-newman-cli/newman-options).
+
+```powershell
+Copy-Item -LiteralPath 'postman/T3L-Local.postman_environment.json' -Destination '.env.postman.json'
+# Điền mật khẩu demo hoặc tài khoản local trong .env.postman.json
+npx --yes newman@6.2.2 run 'postman/T3L-Restaurant.postman_collection.json' -e '.env.postman.json'
+```
+
+### Phạm vi Collection
+
+| Nhóm | Endpoint đã kiểm thử |
+| --- | --- |
+| Bearer JWT | `POST /api/auth/login`, `GET /api/menu`, `GET /api/staff/reservations` |
+| Báo giá và tiền cọc | `POST /reservations/quote`, `POST /account/vouchers/quote`, `GET /reservations/{code}/payment-status` |
+| Trợ lý | `GET` và `DELETE /chat/session`, `POST /chat/messages`, `POST /chat/booking-draft` |
+| Tracking | `GET` và `POST /tracking/preferences`, `POST /tracking/events` |
+| Vận hành | Bốn route `GET` dưới cả `/staff` và `/admin` gồm `/reservations/list-status`, `/notifications/pending-bookings`, `/reservations/{id}/payment-status` và `/orders/{id}/payment-status` |
+| Xuất CSV | `GET /admin/revenue.csv` và `GET /admin/analytics.csv` |
+
+Collection kiểm tra 23 cặp phương thức và đường dẫn, tính cả các route dùng chung dưới hai tiền tố quản lý và các file CSV. Các form đăng nhập HTML chuẩn bị phiên web. API đăng nhập JWT cấp token cho STAFF và ADMIN. Ca sai quyền dùng phiên web STAFF trên route ADMIN hoặc BUYER, và phiên BUYER trên route STAFF. Các ca tracking và chat dùng database demo, ghi một sự kiện tracking mẫu rồi thu hồi đồng ý và xóa nội dung chat đã tạo.
 
 ## Nhật ký và quyền truy cập database
 
