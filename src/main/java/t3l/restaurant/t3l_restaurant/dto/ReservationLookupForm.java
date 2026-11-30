@@ -9,7 +9,7 @@ import lombok.Setter;
 public class ReservationLookupForm {
   @NotBlank(message = "Vui lòng nhập số điện thoại đã đặt bàn.")
   @Size(max = 30, message = "Số điện thoại không hợp lệ.")
-  @Pattern(regexp = "(?=(?:\\D*\\d){8,15}\\D*$)\\+?[0-9][0-9() .-]*[0-9]",
+  @Pattern(regexp = InputFormats.PHONE,
       message = "Số điện thoại không hợp lệ.")
   private String phone;
 

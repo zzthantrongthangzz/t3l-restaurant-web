@@ -11,12 +11,12 @@ import lombok.Setter;
 public class CustomerAddressForm {
   @NotBlank(message = "Vui lòng nhập tên người nhận.")
   @Size(max = 120, message = "Tên người nhận không vượt quá 120 ký tự.")
+  @Pattern(regexp = InputFormats.OPTIONAL_PERSON_NAME, message = "Tên người nhận chỉ được gồm chữ cái và khoảng trắng.")
   private String recipientName;
 
   @NotBlank(message = "Vui lòng nhập số điện thoại.")
   @Size(max = 30, message = "Số điện thoại không vượt quá 30 ký tự.")
-  @Pattern(regexp = "(?=(?:[^0-9]*[0-9]){8,15}[^0-9]*$)\\+?[0-9 () .-]+",
-      message = "Số điện thoại cần có từ 8 đến 15 chữ số.")
+  @Pattern(regexp = InputFormats.PHONE, message = InputFormats.PHONE_MESSAGE)
   private String phone;
 
   @NotBlank(message = "Vui lòng nhập địa chỉ.")

@@ -35,7 +35,7 @@
         <form id="lookup-form" class="lookup-form" th:if="${reservation == null}" th:action="@{/reservations/lookup}" th:object="${lookupForm}" method="post">
           <div class="lookup-form-top"><p class="home-eyebrow">TRA CỨU ĐẶT BÀN</p><span>Nhập số điện thoại đã đặt bàn</span></div>
           <div class="lookup-search-fields">
-            <div class="booking-field"><label for="phone">Số điện thoại đã đặt bàn</label><input type="tel" th:field="*{phone}" placeholder="Số điện thoại của bạn" maxlength="30" autocomplete="tel" required aria-describedby="lookup-phone-error" th:attr="aria-invalid=${#fields.hasErrors('phone')}" /><small id="lookup-phone-error" class="booking-field-error" th:errors="*{phone}"></small></div>
+            <div class="booking-field"><label for="phone">Số điện thoại đã đặt bàn</label><input th:pattern="${T(t3l.restaurant.t3l_restaurant.dto.InputFormats).PHONE}" th:title="${T(t3l.restaurant.t3l_restaurant.dto.InputFormats).PHONE_MESSAGE}" type="tel" th:field="*{phone}" placeholder="Số điện thoại của bạn" maxlength="30" autocomplete="tel" required aria-describedby="lookup-phone-error" th:attr="aria-invalid=${#fields.hasErrors('phone')}" /><small id="lookup-phone-error" class="booking-field-error" th:errors="*{phone}"></small></div>
             <button class="home-button" type="submit">Tra cứu đặt bàn <span aria-hidden="true">↗</span></button>
           </div>
           <p class="lookup-security-note">Lượt đặt đã liên kết tài khoản xuất hiện trong lịch sử đặt bàn sau khi đăng nhập.</p>
@@ -120,7 +120,7 @@
                   <div class="booking-fields">
                     <div class="booking-field"><label for="date">Ngày mới</label><input type="date" th:field="*{date}" th:min="${today}" required /><small class="booking-field-error" th:errors="*{date}"></small></div>
                     <div class="booking-field"><label for="time">Giờ mới</label><select th:field="*{time}" required><option value="">Chọn giờ đến</option><option th:each="slot : ${timeSlots}" th:value="${slot}" th:text="${#temporals.format(slot, 'HH:mm')}"></option></select><small class="booking-field-error" th:errors="*{time}"></small></div>
-                    <div class="booking-field"><label for="guests">Số khách</label><input type="number" min="1" th:max="${maxGuests}" th:field="*{guests}" required /><small class="booking-field-error" th:errors="*{guests}"></small></div>
+                    <div class="booking-field"><label for="guests">Số khách</label><input type="number" inputmode="numeric" step="1" min="1" th:max="${maxGuests}" th:field="*{guests}" required /><small class="booking-field-error" th:errors="*{guests}"></small></div>
                     <div class="booking-field booking-full"><label for="reason">Lý do thay đổi <small>(tùy chọn)</small></label><textarea rows="3" th:field="*{reason}" maxlength="500" placeholder="Chia sẻ thay đổi trong kế hoạch của bạn…"></textarea><small class="booking-field-error" th:errors="*{reason}"></small></div>
                   </div>
                   <button class="home-button" type="submit">Gửi yêu cầu thay đổi <span aria-hidden="true">↗</span></button>

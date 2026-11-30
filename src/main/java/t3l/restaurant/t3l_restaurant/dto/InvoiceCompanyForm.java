@@ -23,7 +23,7 @@ public class InvoiceCompanyForm {
   private String companyAddress;
 
   @NotBlank(message = "Vui lòng nhập email nhận hóa đơn.")
-  @Email(message = "Email không đúng định dạng.")
+  @Email(regexp = InputFormats.EMAIL, message = InputFormats.EMAIL_MESSAGE)
   @Size(max = 254, message = "Email không vượt quá 254 ký tự.")
   private String invoiceEmail;
 }

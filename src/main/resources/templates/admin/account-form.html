@@ -19,9 +19,9 @@
     <div th:replace="~{admin/fragments/shell :: errors}"></div>
     <div class="staff-form-grid">
       <label class="staff-field">Tên đăng nhập<input th:field="*{username}" th:readonly="${account != null}" required maxlength="80" autocomplete="off" /></label>
-      <label class="staff-field">Họ và tên<input th:field="*{fullName}" required maxlength="120" /></label>
-      <label class="staff-field">Email<input th:field="*{email}" type="email" maxlength="254" /></label>
-      <label class="staff-field">Điện thoại<input th:field="*{phone}" type="tel" maxlength="30" /></label>
+      <label class="staff-field">Họ và tên<input th:pattern="${T(t3l.restaurant.t3l_restaurant.dto.InputFormats).PERSON_NAME}" th:title="${T(t3l.restaurant.t3l_restaurant.dto.InputFormats).NAME_MESSAGE}" th:field="*{fullName}" required maxlength="120" /></label>
+      <label class="staff-field">Email<input th:pattern="${T(t3l.restaurant.t3l_restaurant.dto.InputFormats).EMAIL}" th:title="${T(t3l.restaurant.t3l_restaurant.dto.InputFormats).EMAIL_MESSAGE}" th:field="*{email}" type="email" maxlength="254" /></label>
+      <label class="staff-field">Điện thoại<input th:pattern="${T(t3l.restaurant.t3l_restaurant.dto.InputFormats).PHONE}" th:title="${T(t3l.restaurant.t3l_restaurant.dto.InputFormats).PHONE_MESSAGE}" th:field="*{phone}" type="tel" maxlength="30" /></label>
       <label class="staff-field">Vai trò<select th:field="*{role}"><option value="STAFF">STAFF</option><option value="ADMIN">ADMIN</option></select></label>
       <label class="staff-field">Mật khẩu<input type="password" name="password" minlength="12" maxlength="72" th:required="${account == null}" autocomplete="new-password" />
         <small th:text="${account == null ? 'Ít nhất 12 ký tự.' : 'Để trống nếu giữ mật khẩu hiện tại.'}"></small></label>

@@ -122,6 +122,42 @@ class StaffOperationsIntegrationTest {
   }
 
   @Test
+  void rejectsMalformedBookingInputsBeforeCreatingAReservation() throws Exception {
+    for (String guests : List.of("", "0", "hai", "2.5", "2e0", "0x2", "1 2", "999999999999")) {
+      mvc.perform(post("/reservations").with(csrf()).param("date", TODAY.toString()).param("time", "18:00")
+          .param("guests", guests).param("guestName", "Nguyễn 1@").param("guestPhone", "0901234567a")
+          .param("guestEmail", "khach@gmail").param("consentAccepted", "true"))
+          .andExpect(status().isOk())
+          .andExpect(model().attributeHasFieldErrors("form", "guests", "guestName", "guestPhone", "guestEmail"));
+    }
+    mvc.perform(post("/reservations/quote").with(csrf()).param("date", TODAY.toString())
+        .param("time", "18:00").param("guests", "0x2"))
+        .andExpect(status().isBadRequest()).andExpect(jsonPath("$.field").value("guests"))
+        .andExpect(jsonPath("$.message").value("Số khách phải là số nguyên hợp lệ."));
+    staff(get("/staff/tables").param("guests", "0x2")).andExpect(status().isBadRequest());
+    assertEquals(0, reservations.count());
+  }
+
+  @Test
+  void validatesDeskContactAndRejectsDuplicateEmail() throws Exception {
+    String phone = "0979132277";
+    staff(post("/staff/reservations/customer").param("phone", phone).param("fullName", "Nguyễn @An")
+        .param("email", "nguyen@gmail.com"))
+        .andExpect(model().attribute("customerError", "Họ tên chỉ được gồm chữ cái và khoảng trắng."));
+    staff(post("/staff/reservations/customer").param("phone", phone).param("fullName", "Nguyễn Ánh An")
+        .param("email", "nguyen@gmail"))
+        .andExpect(model().attribute("customerError", "Email không đúng định dạng, ví dụ ten@gmail.com."));
+    assertTrue(accounts.findByUsername("desk:" + phone).isEmpty());
+    staff(post("/staff/reservations/customer").param("phone", phone).param("fullName", "Nguyễn Ánh An")
+        .param("email", "validation+desk@gmail.com"))
+        .andExpect(model().attributeExists("bookingCustomer"));
+    staff(post("/staff/reservations/customer").param("phone", "0979132278").param("fullName", "Trần Văn An")
+        .param("email", "VALIDATION+DESK@gmail.com"))
+        .andExpect(model().attribute("customerError", containsString("Email này đã được dùng")));
+    assertTrue(accounts.findByUsername("desk:0979132278").isEmpty());
+  }
+
+  @Test
   void creditsAnInTimeSepayTransferDuringReconciliationAndKeepsTheTableReserved() throws Exception {
     var cutoff = TODAY.atTime(11, 5);
     var intent = sepayDeposit(cutoff);

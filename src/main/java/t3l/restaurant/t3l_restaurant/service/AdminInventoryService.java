@@ -5,10 +5,12 @@ import java.util.List;
 import java.util.Objects;
 import java.util.TreeMap;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 import t3l.restaurant.t3l_restaurant.dto.AdminTableForm;
 import t3l.restaurant.t3l_restaurant.entity.RestaurantSection;
 import t3l.restaurant.t3l_restaurant.entity.RestaurantTable;
@@ -56,7 +58,8 @@ public class AdminInventoryService {
 
   @Transactional(readOnly = true)
   public AdminTableForm tableForm(Long id) {
-    var table = tables.findById(id).orElseThrow(() -> new IllegalArgumentException("Không tìm thấy bàn."));
+    var table = tables.findById(id)
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy bàn."));
     var form = new AdminTableForm();
     form.setCode(table.getCode());
     form.setArea(table.getTableType());

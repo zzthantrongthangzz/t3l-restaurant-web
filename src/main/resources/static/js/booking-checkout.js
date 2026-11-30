@@ -220,11 +220,17 @@ window.t3lPage.register(({ signal, state }) => {
 
   function validateDetails() {
     updateTimeSlots();
+    validateGuestCount();
     const invalid = detailsInputs.find(input => !input.validity.valid);
     if (!invalid) return true;
     if (current !== 1) showStep(1);
     invalid.reportValidity();
     return false;
+  }
+
+  function validateGuestCount() {
+    const malformed = guests.validity.badInput || (guests.value !== '' && !/^[0-9]+$/.test(guests.value));
+    guests.setCustomValidity(malformed ? 'Số khách phải là số nguyên hợp lệ.' : '');
   }
 
   function advance(step, skip = false) {
@@ -248,6 +254,7 @@ window.t3lPage.register(({ signal, state }) => {
 
   date.addEventListener('change', updateTimeSlots);
   time.addEventListener('focus', updateTimeSlots);
+  guests.addEventListener('input', validateGuestCount);
   form.addEventListener('click', event => {
     const button = event.target.closest('button');
     if (!button || submitting) return;

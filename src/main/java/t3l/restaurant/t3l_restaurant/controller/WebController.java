@@ -1,6 +1,5 @@
 package t3l.restaurant.t3l_restaurant.controller;
 
-import jakarta.validation.Validator;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -21,6 +20,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.util.StringUtils;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.*;
@@ -61,7 +61,6 @@ public class WebController {
   private final FaqRepository faqs;
   private final CustomerAccountService customers;
   private final ReservationDrafts drafts;
-  private final Validator validator;
   private final DiningOrderRepository diningOrders;
   private final DishService dishService;
   private final AdminInventoryService inventory;
@@ -79,7 +78,7 @@ public class WebController {
       ReservationSchedule reservationSchedule,
       ReservationConfirmationAccess confirmationAccess, ReservationLookupAccess lookupAccess,
       FaqRepository faqs,
-      CustomerAccountService customers, ReservationDrafts drafts, Validator validator,
+      CustomerAccountService customers, ReservationDrafts drafts,
       DiningOrderRepository diningOrders, DiningPaymentRepository diningPayments,
       PreorderService preorders, PaymentIntentService paymentIntents,
       PaymentVerificationService paymentVerification, SepayProperties sepay, DishService dishService, AdminInventoryService inventory,
@@ -92,7 +91,6 @@ public class WebController {
     this.faqs = faqs;
     this.customers = customers;
     this.drafts = drafts;
-    this.validator = validator;
     this.diningOrders = diningOrders;
     this.dishService = dishService;
     this.inventory = inventory;
@@ -347,11 +345,18 @@ public class WebController {
         result.rejectValue("preorderQuantities", "booking.invalid", exception.getMessage());
       }
     }
-    for (var violation : validator.validate(form)) {
+    for (var violation : reservationService.inputViolations(form, customer)) {
       String field = violation.getPropertyPath().toString();
-      boolean optionalForDraft = field.startsWith("guest") && !"guests".equals(field)
-          || "consentAccepted".equals(field) || ("date".equals(field) && form.getDate() == null)
-          || ("time".equals(field) && form.getTime() == null) || ("guests".equals(field) && form.getGuests() == null);
+      boolean optionalForDraft = switch (field) {
+        case "guestName" -> !StringUtils.hasText(form.getGuestName());
+        case "guestPhone" -> !StringUtils.hasText(form.getGuestPhone());
+        case "guestEmail" -> !StringUtils.hasText(form.getGuestEmail());
+        case "consentAccepted" -> true;
+        case "date" -> form.getDate() == null;
+        case "time" -> form.getTime() == null;
+        case "guests" -> form.getGuests() == null;
+        default -> false;
+      };
       if ((!saveDraft || !optionalForDraft) && !result.hasFieldErrors(field)) {
         result.rejectValue(field, "booking.invalid", violation.getMessage());
       }

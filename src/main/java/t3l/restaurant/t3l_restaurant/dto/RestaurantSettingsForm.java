@@ -13,7 +13,7 @@ public class RestaurantSettingsForm {
   private String address;
   @Size(max = 30) @Pattern(regexp = "(?:\\+?[0-9][0-9 .()/-]{5,27}[0-9])?")
   private String phone;
-  @Email @Size(max = 254)
+  @Email(regexp = InputFormats.OPTIONAL_EMAIL, message = InputFormats.EMAIL_MESSAGE) @Size(max = 254)
   private String email;
   @Size(max = 2000)
   private String aboutText;

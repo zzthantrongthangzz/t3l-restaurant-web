@@ -1,5 +1,6 @@
 package t3l.restaurant.t3l_restaurant.service;
 
+import jakarta.validation.Validator;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -7,6 +8,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import t3l.restaurant.t3l_restaurant.dto.InputFormats;
+import t3l.restaurant.t3l_restaurant.dto.ReservationForm;
 import t3l.restaurant.t3l_restaurant.entity.UserAccount;
 import t3l.restaurant.t3l_restaurant.repository.CustomerProfileRepository;
 import t3l.restaurant.t3l_restaurant.repository.UserAccountRepository;
@@ -19,6 +22,7 @@ public class BookingCustomerService {
   private final CustomerAccountService customers;
   private final PasswordEncoder passwords;
   private final EmployeeActivityService activity;
+  private final Validator validator;
 
   public record Contact(Long id, String fullName, String email, String phone) {
     public boolean complete() { return fullName != null && !fullName.isBlank(); }
@@ -42,8 +46,9 @@ public class BookingCustomerService {
     String name = fullName == null ? "" : fullName.strip();
     String address = email == null || email.isBlank() ? null : email.strip();
     if (name.isBlank() || name.length() > 120) throw new IllegalArgumentException("Vui lòng nhập họ tên (tối đa 120 ký tự).");
-    if (address != null && (address.length() > 254 || !address.matches("[^\\s@]+@[^\\s@]+"))) {
-      throw new IllegalArgumentException("Địa chỉ email không hợp lệ.");
+    if (!name.matches(InputFormats.PERSON_NAME)) throw new IllegalArgumentException(InputFormats.NAME_MESSAGE);
+    if (!validator.validateValue(ReservationForm.class, "guestEmail", address).isEmpty()) {
+      throw new IllegalArgumentException(InputFormats.EMAIL_MESSAGE);
     }
     var account = findAccount(normalized);
     if (account != null) {

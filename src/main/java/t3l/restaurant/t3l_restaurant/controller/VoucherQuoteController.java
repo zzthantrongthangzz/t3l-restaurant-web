@@ -12,6 +12,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+import t3l.restaurant.t3l_restaurant.dto.InputFormats;
 import t3l.restaurant.t3l_restaurant.dto.PreorderForm;
 import t3l.restaurant.t3l_restaurant.dto.ReservationForm;
 import t3l.restaurant.t3l_restaurant.entity.Reservation;
@@ -52,8 +53,15 @@ public class VoucherQuoteController {
   public Quote quoteReservation(@Valid @ModelAttribute PreorderForm form,
       @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
       @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.TIME) LocalTime time,
-      @RequestParam Integer guests, @RequestParam(required = false) String draft,
+      @RequestParam(required = false) String guests, @RequestParam(required = false) String draft,
       Authentication authentication, HttpServletRequest request) {
+    Integer guestCount;
+    try {
+      guestCount = InputFormats.parseGuestCount(guests);
+    } catch (IllegalArgumentException exception) {
+      throw new BookingException("guests", InputFormats.GUESTS_MESSAGE);
+    }
+    if (guestCount == null) throw new BookingException("guests", "Vui lòng nhập số khách.");
     var gross = preorders.quote(form, null).total();
     var discount = BigDecimal.ZERO;
     if (form.getVoucherCode() != null && !form.getVoucherCode().isBlank()) {
@@ -64,7 +72,7 @@ public class VoucherQuoteController {
     var visit = new ReservationForm();
     visit.setDate(date);
     visit.setTime(time);
-    visit.setGuests(guests);
+    visit.setGuests(guestCount);
     if (draft != null) {
       var customer = customers.signedInCustomer(authentication);
       if (drafts.read(request.getSession(false), draft, customer == null ? null : customer.getId()) == null) {

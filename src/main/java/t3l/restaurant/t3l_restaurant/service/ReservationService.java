@@ -3,7 +3,9 @@ package t3l.restaurant.t3l_restaurant.service;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.PersistenceContext;
+import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;
+import jakarta.validation.groups.Default;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.time.format.DateTimeFormatter;
@@ -13,6 +15,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.data.domain.Sort;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -95,6 +98,14 @@ public class ReservationService {
     return createBooking(form, customer, null, null, false);
   }
 
+  public Set<ConstraintViolation<ReservationForm>> inputViolations(ReservationForm form, UserAccount customer) {
+    // Existing account names can come from an earlier version or a verified Google profile.
+    if (customer != null && Objects.equals(form.getGuestName(), customer.getFullName())) {
+      return validator.validate(form);
+    }
+    return validator.validate(form, Default.class, ReservationForm.EnteredName.class);
+  }
+
   @Transactional(readOnly = true)
   public BigDecimal estimateWebsiteDeposit(ReservationForm form, BigDecimal preorderTotal) {
     return websiteOptions(form, preorderTotal).getFirst().deposit();
@@ -145,7 +156,7 @@ public class ReservationService {
       form.setTime(now.toLocalTime());
     }
     // Validate here as well as in MVC so all callers use the same booking rules.
-    validator.validate(form).stream().filter(violation -> {
+    inputViolations(form, customer).stream().filter(violation -> {
       String field = violation.getPropertyPath().toString();
       return !(actor != null && "consentAccepted".equals(field));
     }).findFirst().ifPresent(violation -> {

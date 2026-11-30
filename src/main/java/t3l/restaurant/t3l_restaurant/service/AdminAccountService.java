@@ -4,19 +4,21 @@ import jakarta.validation.Validator;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 import t3l.restaurant.t3l_restaurant.dto.AdminAccountForm;
 import t3l.restaurant.t3l_restaurant.entity.UserAccount;
+import t3l.restaurant.t3l_restaurant.repository.CustomerProfileRepository;
 import t3l.restaurant.t3l_restaurant.repository.UserAccountRepository;
 
 @Service
@@ -24,6 +26,7 @@ import t3l.restaurant.t3l_restaurant.repository.UserAccountRepository;
 @PreAuthorize("hasRole('ADMIN')")
 public class AdminAccountService {
   private final UserAccountRepository accounts;
+  private final CustomerProfileRepository profiles;
   private final PasswordEncoder passwords;
   private final Validator validator;
   private final AdminAudit audit;
@@ -46,7 +49,10 @@ public class AdminAccountService {
   }
 
   @Transactional(readOnly = true)
-  public AccountView detail(Long id) { return view(accounts.findById(id).orElseThrow(() -> missing())); }
+  public AccountView detail(Long id) {
+    return view(accounts.findById(id)
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy tài khoản.")));
+  }
 
   @Transactional(isolation = Isolation.READ_COMMITTED)
   public void save(Long id, AdminAccountForm form) {
@@ -73,7 +79,9 @@ public class AdminAccountService {
       protectAdministrator(account, form.getRole(), account.isEnabled(), actor, administrators);
     }
     String email = AdminInput.optional(form.getEmail());
-    if (email != null && accounts.findByEmailIgnoreCase(email).filter(other -> !Objects.equals(other.getId(), id)).isPresent()) {
+    long existingId = id == null ? 0L : id;
+    if (email != null && (accounts.existsByEmailIgnoreCaseAndIdNot(email, existingId)
+        || profiles.existsByGoogleEmailIgnoreCaseAndIdNot(email, existingId))) {
       throw new IllegalArgumentException("Email đã được dùng cho tài khoản khác.");
     }
     String oldRole = account.getRole();

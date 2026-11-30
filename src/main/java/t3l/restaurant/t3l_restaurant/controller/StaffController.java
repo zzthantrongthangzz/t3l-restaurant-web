@@ -13,6 +13,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.MessageSource;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.TransientDataAccessException;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -69,6 +71,7 @@ public class StaffController {
   private final PaymentIntentService paymentIntents;
   private final PaymentVerificationService paymentVerification;
   private final SepayProperties sepay;
+  private final MessageSource messages;
 
   @ModelAttribute("opsBase")
   String operationsBase() {
@@ -568,7 +571,7 @@ public class StaffController {
   }
 
   private String invalid(RedirectAttributes redirect, String path, BindingResult errors) {
-    redirect.addFlashAttribute("error", errors.getAllErrors().getFirst().getDefaultMessage());
+    redirect.addFlashAttribute("error", messages.getMessage(errors.getAllErrors().getFirst(), LocaleContextHolder.getLocale()));
     return "redirect:" + operationsPath(path);
   }
 

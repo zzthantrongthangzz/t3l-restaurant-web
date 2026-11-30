@@ -66,6 +66,13 @@ class AdminWorkspaceIntegrationTest {
   }
 
   @Test
+  void returnsNotFoundForAbsentAccountTableAndDish() throws Exception {
+    for (String url : List.of("/admin/accounts/99999999", "/admin/inventory/99999999/edit", "/admin/dishes/99999999/edit")) {
+      admin(get(url)).andExpect(status().isNotFound());
+    }
+  }
+
+  @Test
   void guardsAllAdminRoutesAndRendersWorkspaceWithCorrectLoginLanding() throws Exception {
     mvc.perform(post("/staff/login").with(csrf()).param("username", "admin").param("password", "AdminOnlyForTest2026!"))
         .andExpect(redirectedUrl("/admin/dashboard"));

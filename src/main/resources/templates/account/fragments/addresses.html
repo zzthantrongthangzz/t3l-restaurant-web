@@ -9,12 +9,12 @@
         <div class="account-fields">
           <div class="account-field">
             <label for="recipientName">Người nhận</label>
-            <input th:field="*{recipientName}" th:errorclass="is-invalid" autocomplete="name" maxlength="120" required />
+            <input th:pattern="${T(t3l.restaurant.t3l_restaurant.dto.InputFormats).PERSON_NAME}" th:title="${T(t3l.restaurant.t3l_restaurant.dto.InputFormats).NAME_MESSAGE}" th:field="*{recipientName}" th:errorclass="is-invalid" autocomplete="name" maxlength="120" required />
             <small th:errors="*{recipientName}"></small>
           </div>
           <div class="account-field">
             <label for="phone">Số điện thoại</label>
-            <input type="tel" th:field="*{phone}" th:errorclass="is-invalid" autocomplete="tel" maxlength="30" required />
+            <input th:pattern="${T(t3l.restaurant.t3l_restaurant.dto.InputFormats).PHONE}" th:title="${T(t3l.restaurant.t3l_restaurant.dto.InputFormats).PHONE_MESSAGE}" type="tel" th:field="*{phone}" th:errorclass="is-invalid" autocomplete="tel" maxlength="30" required />
             <small th:errors="*{phone}"></small>
           </div>
           <div class="account-field account-full">

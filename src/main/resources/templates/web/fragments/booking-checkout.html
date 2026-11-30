@@ -42,7 +42,7 @@
                   <option th:each="slot : ${timeSlots}" th:value="${slot}" th:text="${#temporals.format(slot,'HH:mm')}"></option>
                 </select>
               </label>
-              <label>Số khách <input type="number" th:field="*{guests}" min="1" th:max="${T(t3l.restaurant.t3l_restaurant.entity.TableKind).MAX_CAPACITY}" required /></label>
+              <label>Số khách <input type="number" inputmode="numeric" step="1" th:field="*{guests}" min="1" th:max="${T(t3l.restaurant.t3l_restaurant.entity.TableKind).MAX_CAPACITY}" required /></label>
             </div>
             <p class="checkout-muted" id="booking-time-hint">Nhà hàng sẽ tự sắp xếp bàn phù hợp với số khách và giờ đến.</p>
           </section>
@@ -51,15 +51,15 @@
             <p class="checkout-muted" th:if="${bookingProfileMissing}">Bổ sung họ tên và số điện thoại để T3L xác nhận đặt bàn.</p>
             <div class="checkout-fields">
               <label>Họ và tên
-                <input th:field="*{guestName}" th:required="${!bookingCustomer or bookingProfileMissing}" th:readonly="${bookingCustomer and !bookingProfileMissing}"
+                <input th:pattern="${T(t3l.restaurant.t3l_restaurant.dto.InputFormats).PERSON_NAME}" th:title="${T(t3l.restaurant.t3l_restaurant.dto.InputFormats).NAME_MESSAGE}" th:field="*{guestName}" th:required="${!bookingCustomer or bookingProfileMissing}" th:readonly="${bookingCustomer and !bookingProfileMissing}"
                     maxlength="120" autocomplete="name" th:attr="aria-invalid=${#fields.hasErrors('guestName')}" />
               </label>
               <label>Số điện thoại
-                <input type="tel" th:field="*{guestPhone}" th:required="${!bookingCustomer or bookingProfileMissing}" th:readonly="${bookingCustomer and !bookingProfileMissing}"
+                <input th:pattern="${T(t3l.restaurant.t3l_restaurant.dto.InputFormats).PHONE}" th:title="${T(t3l.restaurant.t3l_restaurant.dto.InputFormats).PHONE_MESSAGE}" type="tel" th:field="*{guestPhone}" th:required="${!bookingCustomer or bookingProfileMissing}" th:readonly="${bookingCustomer and !bookingProfileMissing}"
                     maxlength="30" autocomplete="tel" th:attr="aria-invalid=${#fields.hasErrors('guestPhone')}" />
               </label>
               <label class="checkout-full"><span>Email nhận thông tin đặt bàn <small>(tùy chọn)</small></span>
-                <input th:field="*{guestEmail}" type="email" maxlength="254" autocomplete="email" th:attr="aria-invalid=${#fields.hasErrors('guestEmail')}" />
+                <input th:pattern="${T(t3l.restaurant.t3l_restaurant.dto.InputFormats).EMAIL}" th:title="${T(t3l.restaurant.t3l_restaurant.dto.InputFormats).EMAIL_MESSAGE}" th:field="*{guestEmail}" type="email" maxlength="254" autocomplete="email" th:attr="aria-invalid=${#fields.hasErrors('guestEmail')}" />
               </label>
               <label class="checkout-full"><span>Ghi chú <small>(tùy chọn)</small></span>
                 <textarea th:field="*{note}" rows="3" maxlength="500" placeholder="Dị ứng thực phẩm, ghế trẻ em hoặc yêu cầu khác…" th:attr="aria-invalid=${#fields.hasErrors('note')}"></textarea>

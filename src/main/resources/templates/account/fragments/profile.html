@@ -8,18 +8,18 @@
     <th:block th:fragment="personalFields(requirePhone)">
       <div class="account-field">
         <label for="familyName">Họ</label>
-        <input th:field="*{familyName}" th:errorclass="is-invalid" autocomplete="family-name" maxlength="120" />
+        <input th:pattern="${T(t3l.restaurant.t3l_restaurant.dto.InputFormats).OPTIONAL_PERSON_NAME}" th:title="${T(t3l.restaurant.t3l_restaurant.dto.InputFormats).NAME_MESSAGE}" th:field="*{familyName}" th:errorclass="is-invalid" autocomplete="family-name" maxlength="120" />
         <small th:errors="*{familyName}"></small>
       </div>
       <div class="account-field">
         <label for="givenName">Tên</label>
-        <input th:field="*{givenName}" th:errorclass="is-invalid" autocomplete="given-name" maxlength="120" required />
+        <input th:pattern="${T(t3l.restaurant.t3l_restaurant.dto.InputFormats).PERSON_NAME}" th:title="${T(t3l.restaurant.t3l_restaurant.dto.InputFormats).NAME_MESSAGE}" th:field="*{givenName}" th:errorclass="is-invalid" autocomplete="given-name" maxlength="120" required />
         <small th:errors="*{givenName}"></small>
       </div>
       <small class="account-error account-full" th:errors="*{fullNameWithinLimit}"></small>
       <div class="account-field account-full account-contact-field">
         <label for="phone">Số điện thoại</label>
-        <input type="tel" th:field="*{phone}" th:errorclass="is-invalid" autocomplete="tel" maxlength="30"
+        <input th:pattern="${T(t3l.restaurant.t3l_restaurant.dto.InputFormats).PHONE}" th:title="${T(t3l.restaurant.t3l_restaurant.dto.InputFormats).PHONE_MESSAGE}" type="tel" th:field="*{phone}" th:errorclass="is-invalid" autocomplete="tel" maxlength="30"
             th:required="${requirePhone}" />
         <small th:errors="*{phone}"></small>
       </div>
@@ -67,7 +67,7 @@
             <div class="account-fields">
               <div class="account-field" th:classappend="${emailReauthWithGoogle} ? 'account-full'">
                 <label for="account-new-email" th:text="${emailVerified ? 'Email mới' : 'Email cần xác minh'}"></label>
-                <input id="account-new-email" name="email" type="email" autocomplete="email" maxlength="254" required
+                <input th:pattern="${T(t3l.restaurant.t3l_restaurant.dto.InputFormats).EMAIL}" th:title="${T(t3l.restaurant.t3l_restaurant.dto.InputFormats).EMAIL_MESSAGE}" id="account-new-email" name="email" type="email" autocomplete="email" maxlength="254" required
                        th:value="${emailVerified ? null : accountEmail}" />
               </div>
               <div class="account-field" th:unless="${emailReauthWithGoogle}">

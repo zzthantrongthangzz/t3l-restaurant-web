@@ -37,9 +37,11 @@ import t3l.restaurant.t3l_restaurant.entity.Reservation;
 import t3l.restaurant.t3l_restaurant.entity.ReservationEmail;
 import t3l.restaurant.t3l_restaurant.entity.ReservationEmail.Kind;
 import t3l.restaurant.t3l_restaurant.entity.ReservationEmail.Status;
+import t3l.restaurant.t3l_restaurant.entity.UserAccount;
 import t3l.restaurant.t3l_restaurant.repository.ReservationChangeRequestRepository;
 import t3l.restaurant.t3l_restaurant.repository.ReservationEmailRepository;
 import t3l.restaurant.t3l_restaurant.repository.ReservationRepository;
+import t3l.restaurant.t3l_restaurant.repository.UserAccountRepository;
 
 @SpringBootTest(properties = {
     "spring.datasource.url=jdbc:h2:mem:bookingEmailTest;MODE=MySQL;DB_CLOSE_DELAY=-1",
@@ -56,6 +58,7 @@ class ReservationEmailIntegrationTest {
   @Autowired ReservationService bookings;
   @Autowired ReservationManagementService management;
   @Autowired ReservationRepository reservations;
+  @Autowired UserAccountRepository accounts;
   @Autowired ReservationChangeRequestRepository requests;
   @Autowired ReservationEmailRepository emails;
   @Autowired ReservationEmailQueue queue;
@@ -119,7 +122,9 @@ class ReservationEmailIntegrationTest {
 
   @Test
   void deliversDistinctReceiptAndConfirmationAsMultipartMessagesAfterCommit() throws Exception {
-    var booking = book(RECIPIENT, DATE);
+    var legacy = accounts.saveAndFlush(UserAccount.customer("Khách <img src=x>", null, "0901234567",
+        "legacy-mail-name", "unused"));
+    var booking = book(RECIPIENT, DATE, legacy);
     bookings.updateStatus(booking.getId(), "CONFIRMED");
     verify(mail, never()).send(any(MimeMessage.class));
 
@@ -278,15 +283,19 @@ class ReservationEmailIntegrationTest {
   }
 
   private Reservation book(String email, LocalDate date) {
+    return book(email, date, null);
+  }
+
+  private Reservation book(String email, LocalDate date, UserAccount customer) {
     var form = new ReservationForm();
-    form.setGuestName("Khách <img src=x>");
+    form.setGuestName(customer == null ? "Nguyễn Minh An" : customer.getFullName());
     form.setGuestPhone("0901234567");
     form.setGuestEmail(email);
     form.setDate(date);
     form.setTime(TIME);
     form.setGuests(2);
     form.setConsentAccepted(true);
-    return bookings.create(form);
+    return bookings.create(form, customer);
   }
 
   private String content(Part part, String mediaType) throws Exception {

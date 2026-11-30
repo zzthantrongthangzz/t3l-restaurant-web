@@ -17,7 +17,7 @@
           <label for="fullName">Họ và tên</label>
           <div class="sign-in-input">
             <svg th:replace="~{auth/fragments/account-controls :: fieldIcon('name')}"></svg>
-            <input id="fullName" th:field="*{fullName}" autocomplete="name" maxlength="120" placeholder="Nhập họ và tên" required
+            <input th:pattern="${T(t3l.restaurant.t3l_restaurant.dto.InputFormats).PERSON_NAME}" th:title="${T(t3l.restaurant.t3l_restaurant.dto.InputFormats).NAME_MESSAGE}" id="fullName" th:field="*{fullName}" autocomplete="name" maxlength="120" placeholder="Nhập họ và tên" required
                    th:attr="aria-invalid=${#fields.hasErrors('fullName')},aria-describedby=${#fields.hasErrors('fullName')} ? 'full-name-error'" />
           </div>
           <small id="full-name-error" class="register-error" th:errors="*{fullName}"></small>
@@ -26,7 +26,7 @@
           <label for="phone">Số điện thoại</label>
           <div class="sign-in-input">
             <svg th:replace="~{auth/fragments/account-controls :: fieldIcon('phone')}"></svg>
-            <input id="phone" th:field="*{phone}" type="tel" autocomplete="tel" maxlength="30"
+            <input th:pattern="${T(t3l.restaurant.t3l_restaurant.dto.InputFormats).PHONE}" th:title="${T(t3l.restaurant.t3l_restaurant.dto.InputFormats).PHONE_MESSAGE}" id="phone" th:field="*{phone}" type="tel" autocomplete="tel" maxlength="30"
                    placeholder="Nhập số điện thoại" required
                    th:attr="aria-invalid=${#fields.hasErrors('phone')},aria-describedby=${#fields.hasErrors('phone')} ? 'phone-error'" />
           </div>
@@ -36,7 +36,7 @@
           <label for="register-email">Email</label>
           <div class="sign-in-input">
             <svg th:replace="~{auth/fragments/account-controls :: fieldIcon('code')}"></svg>
-            <input th:field="*{email}" id="register-email" type="email" autocomplete="email" maxlength="254"
+            <input th:pattern="${T(t3l.restaurant.t3l_restaurant.dto.InputFormats).EMAIL}" th:title="${T(t3l.restaurant.t3l_restaurant.dto.InputFormats).EMAIL_MESSAGE}" th:field="*{email}" id="register-email" type="email" autocomplete="email" maxlength="254"
                    placeholder="Nhập email" required
                    th:attr="aria-invalid=${#fields.hasErrors('email')},aria-describedby=${#fields.hasErrors('email')} ? 'register-email-error'" />
           </div>

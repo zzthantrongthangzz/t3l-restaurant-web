@@ -12,7 +12,7 @@
       <div class="staff-form-grid">
         <label class="staff-field staff-full">Địa chỉ nhà hàng<input th:field="*{address}" maxlength="300" required /></label>
         <label class="staff-field">Hotline<input th:field="*{phone}" type="tel" maxlength="30" /></label>
-        <label class="staff-field">Email liên hệ<input th:field="*{email}" type="email" maxlength="254" /></label>
+        <label class="staff-field">Email liên hệ<input th:pattern="${T(t3l.restaurant.t3l_restaurant.dto.InputFormats).EMAIL}" th:title="${T(t3l.restaurant.t3l_restaurant.dto.InputFormats).EMAIL_MESSAGE}" th:field="*{email}" type="email" maxlength="254" /></label>
         <label class="staff-field staff-full">Nội dung trang giới thiệu<textarea th:field="*{aboutText}" maxlength="2000" rows="5"></textarea>
           <small>Để trống để dùng nội dung mặc định.</small></label>
         <label class="staff-field staff-full">URL ảnh trang giới thiệu<input th:field="*{aboutImageUrl}" type="url" maxlength="500" placeholder="https://" /></label>

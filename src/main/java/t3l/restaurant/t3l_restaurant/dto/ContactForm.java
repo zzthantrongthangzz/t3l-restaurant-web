@@ -7,16 +7,17 @@ import lombok.Data;
 public class ContactForm {
   @NotBlank(message = "Vui lòng nhập họ tên.")
   @Size(max = 120, message = "Họ tên không vượt quá 120 ký tự.")
+  @Pattern(regexp = InputFormats.OPTIONAL_PERSON_NAME, message = InputFormats.NAME_MESSAGE)
   private String name;
 
   @NotBlank(message = "Vui lòng nhập email.")
-  @Email(message = "Email không đúng định dạng.")
+  @Email(regexp = InputFormats.EMAIL, message = InputFormats.EMAIL_MESSAGE)
   @Size(max = 254, message = "Email không vượt quá 254 ký tự.")
   private String email;
 
   @NotBlank(message = "Vui lòng nhập số điện thoại.")
   @Size(max = 30, message = "Số điện thoại không vượt quá 30 ký tự.")
-  @Pattern(regexp = "(?=(?:[^0-9]*[0-9]){8,15}[^0-9]*$)\\+?[0-9 () .-]+", message = "Số điện thoại cần có từ 8 đến 15 chữ số.")
+  @Pattern(regexp = InputFormats.PHONE, message = InputFormats.PHONE_MESSAGE)
   private String phone;
 
   @NotBlank(message = "Vui lòng nhập chủ đề.")

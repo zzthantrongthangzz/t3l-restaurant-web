@@ -12,18 +12,20 @@ import t3l.restaurant.t3l_restaurant.entity.TableKind;
 @Getter
 @Setter
 public class ReservationForm extends PreorderForm {
+  public interface EnteredName {}
+
   private java.util.List<Long> preorderDishIds = new java.util.ArrayList<>();
   @NotBlank(message = "Vui lòng nhập họ tên.")
   @Size(max = 120, message = "Họ tên không vượt quá 120 ký tự.")
+  @Pattern(regexp = InputFormats.OPTIONAL_PERSON_NAME, message = InputFormats.NAME_MESSAGE, groups = EnteredName.class)
   private String guestName;
 
   @NotBlank(message = "Vui lòng nhập số điện thoại.")
   @Size(max = 30, message = "Số điện thoại không hợp lệ.")
-  @Pattern(regexp = "(?=(?:\\D*\\d){8,15}\\D*$)\\+?[0-9][0-9() .-]*[0-9]",
-      message = "Số điện thoại phải có từ 8 đến 15 chữ số.")
+  @Pattern(regexp = InputFormats.PHONE, message = InputFormats.PHONE_MESSAGE)
   private String guestPhone;
 
-  @Email(message = "Địa chỉ email không hợp lệ.")
+  @Email(regexp = InputFormats.OPTIONAL_EMAIL, message = InputFormats.EMAIL_MESSAGE)
   @Size(max = 254, message = "Email không vượt quá 254 ký tự.")
   private String guestEmail;
 

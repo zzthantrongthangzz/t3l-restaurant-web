@@ -13,15 +13,16 @@ import lombok.Setter;
 public class CustomerProfileForm {
   @NotNull
   @Size(max = 120, message = "Họ không vượt quá 120 ký tự.")
+  @Pattern(regexp = InputFormats.OPTIONAL_PERSON_NAME, message = "Họ chỉ được gồm chữ cái và khoảng trắng.")
   private String familyName = "";
 
   @NotBlank(message = "Vui lòng nhập tên.")
   @Size(max = 120, message = "Tên không vượt quá 120 ký tự.")
+  @Pattern(regexp = InputFormats.OPTIONAL_PERSON_NAME, message = "Tên chỉ được gồm chữ cái và khoảng trắng.")
   private String givenName = "";
 
   @Size(max = 30, message = "Số điện thoại không vượt quá 30 ký tự.")
-  @Pattern(regexp = "(?:|(?=(?:[^0-9]*[0-9]){8,15}[^0-9]*$)\\+?[0-9 () .-]+)",
-      message = "Số điện thoại cần có từ 8 đến 15 chữ số.")
+  @Pattern(regexp = InputFormats.OPTIONAL_PHONE, message = InputFormats.PHONE_MESSAGE)
   private String phone;
 
   @Size(max = 500, message = "Chế độ ăn đặc biệt không vượt quá 500 ký tự.")

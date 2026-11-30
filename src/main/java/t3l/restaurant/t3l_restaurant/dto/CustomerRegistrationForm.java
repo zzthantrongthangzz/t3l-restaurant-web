@@ -12,15 +12,16 @@ import lombok.Setter;
 public class CustomerRegistrationForm {
   @NotBlank(message = "Vui lòng nhập họ và tên.")
   @Size(max = 120, message = "Họ và tên không vượt quá 120 ký tự.")
+  @Pattern(regexp = InputFormats.OPTIONAL_PERSON_NAME, message = InputFormats.NAME_MESSAGE)
   private String fullName = "";
 
   @NotBlank(message = "Vui lòng nhập số điện thoại.")
   @Size(max = 30, message = "Số điện thoại không vượt quá 30 ký tự.")
-  @Pattern(regexp = "[+0-9(). -]{8,30}", message = "Số điện thoại không đúng định dạng.")
+  @Pattern(regexp = InputFormats.PHONE, message = InputFormats.PHONE_MESSAGE)
   private String phone = "";
 
   @NotBlank(message = "Vui lòng nhập email.")
-  @Email(message = "Email không đúng định dạng.")
+  @Email(regexp = InputFormats.EMAIL, message = InputFormats.EMAIL_MESSAGE)
   @Size(max = 254, message = "Email không vượt quá 254 ký tự.")
   private String email = "";
 
@@ -32,7 +33,7 @@ public class CustomerRegistrationForm {
   private String confirmPassword = "";
 
   public void setFullName(String fullName) {
-    this.fullName = fullName == null ? "" : fullName.strip().replaceAll("\\s+", " ");
+    this.fullName = fullName == null ? "" : fullName.strip().replaceAll("\\p{Zs}+", " ");
   }
 
   public void setPhone(String phone) {
