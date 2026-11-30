@@ -80,10 +80,10 @@
     </div>
   </div>
   <a class="staff-pending-float" data-pending-bookings hidden
-      th:href="@{/admin/reservations(status='PENDING_CONFIRMATION')}"
+      th:href="@{/admin/reservations(scope='active-pending')}"
       th:attr="data-endpoint=@{/admin/notifications/pending-bookings}"
       aria-live="polite" aria-label="Mở các yêu cầu đặt bàn đang chờ">
-    <span>Hiện có</span><strong data-pending-count>0</strong><span>yêu cầu đặt bàn đang chờ</span>
+    <strong data-pending-count>0</strong><span>Yêu cầu đặt bàn đang chờ<small data-pending-breakdown></small></span>
   </a>
 </header>
 <a th:fragment="navItem(section, key, path, label, icon)" class="admin-nav-link" th:href="@{${path}}"

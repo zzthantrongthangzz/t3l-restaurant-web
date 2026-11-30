@@ -32,13 +32,13 @@ BEGIN
     SELECT 1 FROM reservations r JOIN restaurant_tables t ON t.id = r.table_id
     WHERE r.status IN ('PENDING_CONFIRMATION', 'CONFIRMED', 'CHECKED_IN', 'SEATED')
       AND (r.reservation_date >= CURRENT_DATE OR r.status IN ('CHECKED_IN', 'SEATED'))
-      AND r.guest_count > CASE t.table_kind WHEN 'SMALL' THEN 4 WHEN 'MEDIUM' THEN 8 WHEN 'LARGE' THEN 16 ELSE 30 END
+      AND r.guest_count > CASE t.table_kind WHEN 'SMALL' THEN 4 WHEN 'LARGE' THEN 16 ELSE 8 END
   ) THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Co luot dat dang mo vuot suc chua moi. Hay xu ly luot dat truoc khi cap nhat.';
   END IF;
 
   UPDATE restaurant_tables
-  SET capacity = CASE table_kind WHEN 'SMALL' THEN 4 WHEN 'MEDIUM' THEN 8 WHEN 'LARGE' THEN 16 ELSE 30 END;
+  SET capacity = CASE table_kind WHEN 'SMALL' THEN 4 WHEN 'LARGE' THEN 16 ELSE 8 END;
 
   COMMIT;
 END//

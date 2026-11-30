@@ -1,5 +1,6 @@
 package t3l.restaurant.t3l_restaurant.chat;
 
+import java.io.Serializable;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
@@ -20,8 +21,10 @@ final class ChatMenuPlanner {
     Course(String label) { this.label = label; }
   }
 
-  record Line(long id, String name, String image, String course, BigDecimal price, int quantity, BigDecimal amount) {}
-  record Meal(String label, List<Line> lines, BigDecimal total, BigDecimal perGuest, BigDecimal remaining, boolean complete) {
+  record Line(long id, String name, String image, String course, BigDecimal price, int quantity,
+              BigDecimal amount) implements Serializable {}
+  record Meal(String label, List<Line> lines, BigDecimal total, BigDecimal perGuest, BigDecimal remaining,
+              boolean complete) implements Serializable {
     Map<Long,Integer> quantities() {
       var counts = new LinkedHashMap<Long,Integer>();
       lines.forEach(line -> counts.put(line.id(), line.quantity()));

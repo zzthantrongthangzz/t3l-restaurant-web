@@ -81,7 +81,8 @@ public class StaffController {
       @RequestParam(defaultValue = "") String scope, @RequestParam(defaultValue = "0") int page,
       Authentication actor, Model model) {
     boolean staffList = "/staff".equals(operationsBase());
-    String selectedScope = staffList && List.of("upcoming", "attention", "late", "backlog", "active-pending", "arrived").contains(scope) ? scope : "";
+    boolean pendingScope = List.of("active-pending", "pending-confirmation", "pending-deposit").contains(scope);
+    String selectedScope = pendingScope || (staffList && List.of("upcoming", "attention", "late", "backlog", "arrived").contains(scope)) ? scope : "";
     String selectedStatus = StaffWorkspaceService.STATUSES.contains(status) ? status : "";
     var now = LocalDateTime.now(schedule.getClock());
     var today = now.toLocalDate();
@@ -100,7 +101,6 @@ public class StaffController {
       }
       model.addAttribute("quick", quick);
       model.addAttribute("today", today);
-      model.addAttribute("scope", selectedScope);
     } else {
       model.addAttribute("bookingActions", results.getContent().stream().collect(Collectors.toMap(
           Reservation::getId, booking -> workspace.actions(booking, shiftOpen))));
@@ -110,6 +110,7 @@ public class StaffController {
     model.addAttribute("results", results);
     model.addAttribute("date", date);
     model.addAttribute("status", selectedStatus);
+    model.addAttribute("scope", selectedScope);
     model.addAttribute("q", q);
     model.addAttribute("statuses", labels);
     model.addAttribute("changeRequests", pendingReviews);
@@ -126,11 +127,9 @@ public class StaffController {
 
   @GetMapping("/notifications/pending-bookings")
   @ResponseBody
-  public PendingBookingCount pendingBookingCount() {
-    return new PendingBookingCount(workspace.pendingBookingCount());
+  public StaffWorkspaceService.PendingBookingCounts pendingBookingCount() {
+    return workspace.pendingBookingCounts();
   }
-
-  public record PendingBookingCount(long count) {}
 
   @GetMapping("/reservations/new")
   public String newBooking(@RequestParam(required = false) Long tableId,
@@ -258,7 +257,7 @@ public class StaffController {
     model.addAttribute("depositPaymentStatus", paymentIntents.depositStatus(booking));
     model.addAttribute("depositCheckout", booking.isDepositOutstanding() ? paymentIntents.depositCheckout(id) : null);
     model.addAttribute("sepayReviews", paymentVerification.reviews(id, PaymentIntent.DEPOSIT));
-    model.addAttribute("manualDeposit", !paymentIntents.usesQr() && "CONFIRMED".equals(booking.getStatus())
+    model.addAttribute("manualDeposit", !paymentIntents.usesDepositQr(booking) && "CONFIRMED".equals(booking.getStatus())
         && "WAITING_PAYMENT".equals(booking.getDepositStatus()) && !booking.hasExpiredDeposit(LocalDateTime.now(schedule.getClock())));
     model.addAttribute("unavailablePreorders", booking.isOpenBooking() ? preorders.unavailable(view.order()) : java.util.Set.of());
     model.addAttribute("canAddMenuItems", bookings.canAddMenuItems(booking, view.order(), true));
@@ -434,11 +433,13 @@ public class StaffController {
     model.addAttribute("view", view);
     model.addAttribute("dishes", dishes.findByAvailableTrueOrderByCategoryNameAscNameAsc());
     var checkout = paymentIntents.invoiceCheckout(id);
+    var status = paymentIntents.invoiceStatus(checkout);
     model.addAttribute("invoiceCheckout", checkout);
-    model.addAttribute("invoicePaymentStatus", paymentIntents.intentStatus(checkout == null ? null : checkout.intent()));
+    model.addAttribute("invoicePaymentStatus", status);
     model.addAttribute("sepayReviews", paymentVerification.reviews(id, PaymentIntent.INVOICE));
     model.addAttribute("demoEnabled", sepay.demoAllowed());
-    model.addAttribute("qrPayments", paymentIntents.usesQr());
+    model.addAttribute("qrIssuing", paymentIntents.usesQr());
+    model.addAttribute("qrPayments", paymentIntents.usesQr() || !status.cashBlockReason().isEmpty());
     return "staff/order";
   }
 
@@ -478,7 +479,7 @@ public class StaffController {
   public String pay(@PathVariable Long id, @RequestParam String method, @RequestParam(required = false) String paymentCode,
       @RequestParam(required = false) String reference,
       @RequestParam(defaultValue = "false") boolean received, Authentication actor, RedirectAttributes redirect) {
-    if ("TRANSFER".equals(method) && paymentIntents.usesQr()) {
+    if ("TRANSFER".equals(method) && paymentCode != null && !paymentCode.isBlank()) {
       return action(redirect, ORDERS + "/" + id, "Đã xác nhận thanh toán chuyển khoản.",
           () -> orders.collectVerifiedTransfer(id, paymentCode, actor.getName()));
     }
@@ -503,9 +504,8 @@ public class StaffController {
 
   @GetMapping("/orders/{id}/payment-status")
   @ResponseBody
-  public PaymentIntentService.PaymentStatus invoicePaymentStatus(@PathVariable Long id) {
-    var checkout = paymentIntents.invoiceCheckout(id);
-    return paymentIntents.intentStatus(checkout == null ? null : checkout.intent());
+  public PaymentIntentService.InvoicePaymentStatus invoicePaymentStatus(@PathVariable Long id) {
+    return paymentIntents.invoiceStatus(paymentIntents.invoiceCheckout(id));
   }
 
   @GetMapping("/shift")

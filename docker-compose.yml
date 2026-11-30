@@ -4,10 +4,10 @@ services:
     container_name: t3l-restaurant-mysql
     restart: unless-stopped
     environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-change-this-root-password}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-12345678}
       MYSQL_DATABASE: ${MYSQL_DATABASE:-t3l_restaurant}
-      MYSQL_USER: ${MYSQL_USER:-t3l_app}
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-change-this-db-password}
+      MYSQL_USER: ${MYSQL_USER:-t3l_restaurant}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-12345678}
       TZ: Asia/Ho_Chi_Minh
     ports:
       - "3307:3306"
@@ -42,8 +42,9 @@ services:
       - ./database/mysql/32_account_archive.sql:/docker-entrypoint-initdb.d/32_account_archive.sql:ro
       - ./database/mysql/33_customer_email_verification.sql:/docker-entrypoint-initdb.d/33_customer_email_verification.sql:ro
       - ./database/mysql/35_sepay_transfers.sql:/docker-entrypoint-initdb.d/35_sepay_transfers.sql:ro
+      - ./database/mysql/36_vip_capacity.sql:/docker-entrypoint-initdb.d/36_vip_capacity.sql:ro
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-p${MYSQL_ROOT_PASSWORD:-change-this-root-password}"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-p${MYSQL_ROOT_PASSWORD:-12345678}"]
       interval: 10s
       timeout: 5s
       retries: 10

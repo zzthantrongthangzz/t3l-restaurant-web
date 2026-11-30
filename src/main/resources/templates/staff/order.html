@@ -75,10 +75,14 @@
           <h2>Xác nhận thu tiền</h2>
           <dl th:replace="~{staff/fragments/settlement :: totals(${view})}"></dl>
           <div class="staff-payment-options" th:if="${view.balance.signum() > 0}">
-            <form class="staff-payment-option" th:action="@{${opsBase + '/orders/{id}/pay'}(id=${booking.id})}" method="post">
+            <form class="staff-payment-option" data-invoice-cash th:action="@{${opsBase + '/orders/{id}/pay'}(id=${booking.id})}" method="post">
               <input type="hidden" name="method" value="CASH" /><input type="hidden" name="received" value="true" />
-              <label class="staff-checkbox"><input type="checkbox" required /> Tôi đã nhận đủ tiền mặt.</label>
-              <button class="staff-button is-outline" type="submit">Thanh toán tiền mặt</button>
+              <fieldset th:disabled="${!invoicePaymentStatus.cashBlockReason.isEmpty()}">
+                <label class="staff-checkbox"><input type="checkbox" required /> Tôi đã nhận đủ tiền mặt.</label>
+                <button class="staff-button is-outline" type="submit">Thanh toán tiền mặt</button>
+              </fieldset>
+              <p class="staff-muted" role="status" data-invoice-cash-reason th:hidden="${invoicePaymentStatus.cashBlockReason.isEmpty()}"
+                 th:text="${invoicePaymentStatus.cashBlockReason}"></p>
             </form>
             <form th:unless="${qrPayments}" class="staff-form staff-payment-option"
                   th:action="@{${opsBase + '/orders/{id}/pay'}(id=${booking.id})}" method="post">
@@ -91,11 +95,11 @@
                 th:attr="data-payment-status-url=@{${opsBase + '/orders/{id}/payment-status'}(id=${booking.id})}">
               <h3>Chuyển khoản qua QR</h3>
               <p class="staff-payment-status" data-invoice-payment-state role="status" th:text="${invoicePaymentStatus.label}"></p>
-              <form th:if="${invoiceCheckout == null}" class="staff-actions" th:action="@{${opsBase + '/orders/{id}/payment-intent'}(id=${booking.id})}" method="post">
+              <form th:if="${qrIssuing and invoiceCheckout == null}" class="staff-actions" th:action="@{${opsBase + '/orders/{id}/payment-intent'}(id=${booking.id})}" method="post">
                 <button class="staff-button is-outline" type="submit">Tạo QR cho số tiền còn lại</button>
                 <button class="staff-button" type="button" disabled>Xác nhận chuyển khoản · chờ SePay xác minh</button>
               </form>
-              <form th:if="${invoiceCheckout != null}" th:hidden="${invoicePaymentStatus.status != 'EXPIRED'}"
+              <form th:if="${qrIssuing and invoiceCheckout != null}" th:hidden="${invoicePaymentStatus.status != 'EXPIRED'}"
                   class="staff-actions" data-invoice-renew
                   th:action="@{${opsBase + '/orders/{id}/payment-intent'}(id=${booking.id})}" method="post">
                 <button class="staff-button is-outline" type="submit">Tạo mã QR mới</button>

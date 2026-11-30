@@ -67,10 +67,11 @@ class ChatController {
   }
   record Entry(String user, String reply) {}
   record SessionView(String csrfHeader, String csrfToken, List<Entry> history,
-                     boolean conversationAvailable, boolean aiConfigured, boolean draftAvailable, String draftToken) {}
-  record MessageView(@JsonUnwrapped ChatAssistant.Reply reply, String draftToken) {}
+                     boolean conversationAvailable, boolean aiConfigured, boolean draftAvailable, String draftToken,
+                     MessageView activeReply) {}
+  record MessageView(@JsonUnwrapped ChatAssistant.Reply reply, String draftToken) implements Serializable {}
   private record Scope(String id, Long accountId, boolean adminPreview) implements Serializable {}
-  private record Actions(String scopeId, String draftToken, ChatAssistant.Prepared prepared,
+  private record Actions(String scopeId, MessageView view, ChatAssistant.Prepared prepared,
                          Map<String,ChatAssistant.Action> choices) implements Serializable {}
   private static final String SCOPE = ChatController.class.getName();
   private static final String ACTIONS = SCOPE + ".actions";
@@ -83,12 +84,14 @@ class ChatController {
       var scope = scope(session, customer, auth);
       try {
         var history = store.history(scope.id()).stream().map(turn -> new Entry(turn.user(), turn.reply())).toList();
-        String token = history.isEmpty() ? null : draftToken(session, scope);
+        var active = history.isEmpty() ? null : actions(session, scope);
+        var view = active == null ? null : active.view();
+        String token = view == null ? null : view.draftToken();
         return response(HttpStatus.OK, new SessionView(csrf.getHeaderName(), csrf.getToken(), history,
-            true, settings.configured(), token != null, token));
+            true, settings.configured(), token != null, token, view));
       } catch (MongoException | DataAccessException error) {
         return response(HttpStatus.OK, new SessionView(csrf.getHeaderName(), csrf.getToken(), List.of(), false,
-            settings.configured(), false, null));
+            settings.configured(), false, null, null));
       }
     }
   }
@@ -119,9 +122,10 @@ class ChatController {
       store.append(scope.id(), result.turn());
       tracking.chatMessage(request, auth);
       String token = result.reply().draft() ? UUID.randomUUID().toString() : null;
+      var view = new MessageView(result.reply(), token);
       if (token == null && result.choices().isEmpty()) session.removeAttribute(ACTIONS);
-      else session.setAttribute(ACTIONS, new Actions(scope.id(), token, result.prepared(), result.choices()));
-      return response(HttpStatus.OK, new MessageView(result.reply(), token));
+      else session.setAttribute(ACTIONS, new Actions(scope.id(), view, result.prepared(), result.choices()));
+      return response(HttpStatus.OK, view);
     }
   }
 
@@ -134,18 +138,36 @@ class ChatController {
       var scope = scope(session, customer, auth);
       if (!store.allow("draft:" + scope.id(), Duration.ofMinutes(1), 5)) return limited();
       var pending = actions(session, scope);
-      if (token == null || pending == null || !token.equals(pending.draftToken()) || pending.prepared() == null
-          || store.history(scope.id()).isEmpty()) {
+      if (token == null || pending == null || !token.equals(pending.view().draftToken()) || pending.prepared() == null) {
         return response(HttpStatus.CONFLICT, Map.of("error", "Bạn hãy kiểm tra lại ngày, giờ và số khách trước."));
       }
+      var history = store.history(scope.id());
+      if (history.isEmpty()) {
+        session.removeAttribute(ACTIONS);
+        return response(HttpStatus.CONFLICT, Map.of("error", "Phiên đặt bàn đã hết hạn. Vui lòng gửi lại yêu cầu."));
+      }
       var form = pending.prepared().form();
+      form.setPreorderExpectedTotal(null);
       var total = preorders.quote(form, null).total();
-      var deposit = reservations.estimateWebsiteDeposit(form, total);
-      if (deposit.compareTo(form.getExpectedDeposit()) != 0) {
-        throw new BookingException("expectedDeposit", "Tiền cọc đã thay đổi. Vui lòng kiểm tra lại với trợ lý.");
+      form.setPreorderExpectedTotal(total);
+      String issue = null;
+      try {
+        var deposit = reservations.estimateWebsiteDeposit(form, total);
+        if (deposit.compareTo(form.getExpectedDeposit()) != 0 || total.compareTo(pending.prepared().total()) != 0) {
+          issue = "Tiền món hoặc tiền cọc đã thay đổi. Hãy xem lại tóm tắt trước khi tiếp tục.";
+        }
+      } catch (BookingException error) {
+        issue = error.getMessage();
+      }
+      if (issue != null) {
+        var refreshed = assistant.recheckBooking(history);
+        var view = new MessageView(refreshed.reply(), refreshed.prepared() == null ? null : UUID.randomUUID().toString());
+        session.setAttribute(ACTIONS, new Actions(scope.id(), view, refreshed.prepared(), refreshed.choices()));
+        return response(HttpStatus.CONFLICT, Map.of("error", issue));
       }
       String draft = drafts.save(session, form, scope.accountId(), null);
-      session.removeAttribute(ACTIONS);
+      var refreshed = new MessageView(pending.view().reply(), UUID.randomUUID().toString());
+      session.setAttribute(ACTIONS, new Actions(scope.id(), refreshed, pending.prepared(), pending.choices()));
       return response(HttpStatus.OK, Map.of("url", request.getContextPath() + "/reservations/new?draft=" + draft));
     }
   }
@@ -172,11 +194,6 @@ class ChatController {
     session.setAttribute(SCOPE, scope);
     session.removeAttribute(ACTIONS);
     return scope;
-  }
-
-  private static String draftToken(HttpSession session, Scope scope) {
-    var current = actions(session, scope);
-    return current == null ? null : current.draftToken();
   }
 
   private static Actions actions(HttpSession session, Scope scope) {

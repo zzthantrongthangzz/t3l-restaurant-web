@@ -26,6 +26,7 @@ public class SepayPollingService {
   private static final Logger log = LoggerFactory.getLogger(SepayPollingService.class);
   private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
   private static final int BATCH_SIZE = 12;
+  private static final int SETTLED_BATCH_SIZE = 2;
 
   private final RestClient restClient;
   private final PaymentIntentRepository intents;
@@ -35,6 +36,7 @@ public class SepayPollingService {
   private final AtomicLong retryAtMillis = new AtomicLong();
   private final AtomicLong lastRequestMillis = new AtomicLong();
   private final AtomicLong lastPolledIntentId = new AtomicLong();
+  private final AtomicLong lastPolledSettledId = new AtomicLong();
   private volatile int consecutiveFailures;
 
   public SepayPollingService(RestClient.Builder restClientBuilder, PaymentIntentRepository intents,
@@ -51,7 +53,7 @@ public class SepayPollingService {
 
   @Scheduled(fixedDelayString = "${sepay.poll-interval-ms:5000}")
   public void poll() {
-    if (!properties.pollingConfigured()) return;
+    if (!properties.paymentReady()) return;
     long nowMillis = System.currentTimeMillis();
     if (nowMillis < retryAtMillis.get()) return;
     LocalDateTime now = LocalDateTime.now(schedule.getClock());
@@ -61,10 +63,22 @@ public class SepayPollingService {
       lastPolledIntentId.set(0);
       waiting = intents.findPollableAfter(now.minusHours(24), 0L, PaymentIntent.AMOUNT_MISMATCH, PageRequest.of(0, BATCH_SIZE));
     }
-    if (waiting.isEmpty()) return;
+    if (!waiting.isEmpty()) {
+      if (!pollBatch(waiting, now)) return;
+      lastPolledIntentId.set(waiting.size() < BATCH_SIZE ? 0L : waiting.getLast().getId());
+    }
 
+    var settled = intents.findSettledPollableAfter(now.minusHours(24), lastPolledSettledId.get(),
+        PageRequest.of(0, SETTLED_BATCH_SIZE));
+    if (settled.isEmpty()) lastPolledSettledId.set(0L);
+    else if (pollBatch(settled, now)) {
+      lastPolledSettledId.set(settled.size() < SETTLED_BATCH_SIZE ? 0L : settled.getLast().getId());
+    }
+  }
+
+  private boolean pollBatch(List<PaymentIntent> waiting, LocalDateTime now) {
     for (PaymentIntent intent : waiting) {
-      if (System.currentTimeMillis() < retryAtMillis.get()) return;
+      if (System.currentTimeMillis() < retryAtMillis.get()) return false;
       try {
         waitForRateSlot();
         JsonNode response = requestTransactions(intent, now);
@@ -73,14 +87,14 @@ public class SepayPollingService {
         handleResponse(intent, response);
       } catch (HttpStatusCodeException exception) {
         handleHttpFailure(exception);
-        if (exception.getStatusCode().value() == 429 || exception.getStatusCode().is5xxServerError()) return;
+        if (System.currentTimeMillis() < retryAtMillis.get()) return false;
       } catch (RuntimeException exception) {
         backoff(30);
         log.warn("SePay polling request failed; retrying after backoff ({})", exception.getClass().getSimpleName());
-        return;
+        return false;
       }
     }
-    lastPolledIntentId.set(waiting.size() < BATCH_SIZE ? 0L : waiting.getLast().getId());
+    return true;
   }
 
   private JsonNode requestTransactions(PaymentIntent intent, LocalDateTime now) {

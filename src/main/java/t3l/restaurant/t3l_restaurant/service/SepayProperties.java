@@ -4,11 +4,13 @@ import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.stream.Stream;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
 @Component
+@Slf4j
 public class SepayProperties {
   private static final int RECONCILIATION_SECONDS = 60;
   private final boolean enabled;
@@ -48,6 +50,9 @@ public class SepayProperties {
     this.apiBaseUrl = apiBaseUrl == null ? "https://userapi.sepay.vn/v2" : apiBaseUrl.strip().replaceAll("/+$", "");
     this.invoicePaymentMinutes = invoicePaymentMinutes;
     this.environment = environment;
+    if (enabled && !paymentReady()) {
+      log.warn("Bật SePay nhưng thiếu cấu hình đối soát hoặc tài khoản nhận. Lượt mới dùng luồng thanh toán thủ công nếu không bật DEMO.");
+    }
   }
 
   public boolean enabled() { return enabled; }

@@ -46,9 +46,27 @@ public class PaymentIntentService {
   }
   public record CustomerDepositStatus(String status, String label, long remainingSeconds, boolean payable,
                                       String reservationStatus, String checkoutVersion) {}
-  public record CustomerDeposit(CustomerDepositStatus status, Checkout checkout) {}
+  public record CustomerDeposit(CustomerDepositStatus status, Checkout checkout, boolean qrRequired) {}
+  public record InvoicePaymentStatus(String status, String label, boolean confirmEnabled, long remainingSeconds,
+                                     String cashBlockReason) {}
 
-  public boolean usesQr() { return properties.enabled() || properties.demoAllowed(); }
+  public boolean usesQr() { return properties.paymentReady() || properties.demoAllowed(); }
+
+  public boolean usesDepositQr(Reservation booking) {
+    if (!booking.isDepositOutstanding()) return false;
+    return usesDepositQr(booking, latestDeposit(booking));
+  }
+
+  boolean usesDepositQr(Reservation booking, PaymentIntent intent) {
+    if (!booking.isDepositOutstanding()) return false;
+    if (intent != null && OPEN_STATUSES.contains(intent.getStatus())) return true;
+    return usesQr() && Reservation.PENDING.equals(booking.getStatus())
+        && "WAITING_PAYMENT".equals(booking.getDepositStatus());
+  }
+
+  private PaymentIntent latestDeposit(Reservation booking) {
+    return intents.findFirstByPaymentTypeAndReservationIdOrderByIdDesc(PaymentIntent.DEPOSIT, booking.getId()).orElse(null);
+  }
 
   public boolean depositExpiredForRelease(Reservation booking, LocalDateTime now) {
     return booking.hasExpiredDeposit("WAITING_PAYMENT".equals(booking.getDepositStatus())
@@ -59,29 +77,31 @@ public class PaymentIntentService {
 
   @Transactional(readOnly = true)
   public CustomerDeposit customerDeposit(Reservation booking) {
-    var intent = usesQr() && booking.isDepositOutstanding()
-        ? intents.findFirstByPaymentTypeAndReservationIdOrderByIdDesc(PaymentIntent.DEPOSIT, booking.getId()).orElse(null)
-        : null;
-    var status = customerDepositStatus(booking, intent, now());
-    return new CustomerDeposit(status, status.payable() ? checkout(intent) : null);
+    var intent = booking.isDepositOutstanding() ? latestDeposit(booking) : null;
+    boolean qrRequired = usesDepositQr(booking, intent);
+    var status = customerDepositStatus(booking, intent, qrRequired, now());
+    return new CustomerDeposit(status, status.payable() && qrRequired ? checkout(intent) : null, qrRequired);
   }
 
   @Transactional(readOnly = true)
   public Map<Long, CustomerDepositStatus> customerDepositStatuses(List<Reservation> bookings) {
     var candidateIds = bookings.stream().filter(Reservation::isDepositOutstanding)
         .map(Reservation::getId).toList();
-    Map<Long, PaymentIntent> current = !usesQr() || candidateIds.isEmpty() ? Map.of()
+    Map<Long, PaymentIntent> current = candidateIds.isEmpty() ? Map.of()
         : intents.latestDeposits(candidateIds).stream().collect(Collectors.toMap(PaymentIntent::getReservationId, Function.identity()));
     var now = now();
-    return bookings.stream().collect(Collectors.toMap(Reservation::getId,
-        booking -> customerDepositStatus(booking, current.get(booking.getId()), now)));
+    return bookings.stream().collect(Collectors.toMap(Reservation::getId, booking -> {
+      var intent = current.get(booking.getId());
+      return customerDepositStatus(booking, intent, usesDepositQr(booking, intent), now);
+    }));
   }
 
-  private CustomerDepositStatus customerDepositStatus(Reservation booking, PaymentIntent intent, LocalDateTime now) {
+  private CustomerDepositStatus customerDepositStatus(Reservation booking, PaymentIntent intent, boolean qrRequired,
+      LocalDateTime now) {
     String state = booking.getDepositStatus();
     String label = booking.getDepositStatusLabel();
     long seconds = 0;
-    boolean payable = waitingForCustomerDeposit(booking, now) && (!usesQr() || activeCustomerQr(booking, intent, now));
+    boolean payable = waitingForCustomerDeposit(booking, qrRequired, now) && (!qrRequired || activeCustomerQr(booking, intent, now));
     if (payable) {
       var deadline = booking.getDepositDueAt();
       if (intent != null && intent.getExpiresAt().isBefore(deadline)) deadline = intent.getExpiresAt();
@@ -103,14 +123,14 @@ public class PaymentIntentService {
     return new CustomerDepositStatus(state, label, seconds, payable, booking.getStatus(), version);
   }
 
-  private boolean waitingForCustomerDeposit(Reservation booking, LocalDateTime now) {
+  private boolean waitingForCustomerDeposit(Reservation booking, boolean qrRequired, LocalDateTime now) {
     return booking.isOpenBooking() && booking.isDepositOutstanding() && "WAITING_PAYMENT".equals(booking.getDepositStatus())
         && booking.getDepositDueAt() != null && booking.getDepositDueAt().isAfter(now)
-        && (usesQr() || Reservation.CONFIRMED.equals(booking.getStatus()));
+        && (qrRequired || Reservation.CONFIRMED.equals(booking.getStatus()));
   }
 
   private boolean activeCustomerQr(Reservation booking, PaymentIntent intent, LocalDateTime now) {
-    return properties.paymentReady() && intent != null && PaymentIntent.PENDING.equals(intent.getStatus())
+    return usesQr() && intent != null && PaymentIntent.PENDING.equals(intent.getStatus())
         && intent.getExpiresAt().isAfter(now) && intent.getAmount().compareTo(booking.getDepositRemaining()) == 0;
   }
 
@@ -140,6 +160,7 @@ public class PaymentIntentService {
   @PreAuthorize("hasAnyRole('STAFF', 'ADMIN') and #actor == authentication.name")
   @Transactional(isolation = Isolation.READ_COMMITTED)
   public PaymentIntent ensureInvoiceIntent(Long reservationId, String actor) {
+    if (!usesQr()) throw new BookingException(null, "SePay chưa sẵn sàng để tạo mã QR mới.");
     Reservation booking = reservations.lockById(reservationId)
         .orElseThrow(() -> new BookingException(null, "Không tìm thấy lượt đặt bàn."));
     DiningOrder order = orders.findByReservation_Id(reservationId)
@@ -187,7 +208,7 @@ public class PaymentIntentService {
     PaymentIntent intent = intents.findFirstByPaymentTypeAndReservationIdOrderByIdDesc(PaymentIntent.DEPOSIT, booking.getId())
         .orElse(null);
     boolean canConfirm = Reservation.PENDING.equals(booking.getStatus())
-        && (!usesQr() || !booking.isDepositOutstanding());
+        && (!booking.isDepositOutstanding() || !usesDepositQr(booking, intent));
     if (intent != null && PaymentIntent.REVIEW_REQUIRED.equals(intent.getStatus())) {
       return withReceiveAction(booking, shiftOpen, new PaymentStatus("REVIEW_REQUIRED", "Giao dịch cần nhà hàng đối soát", false, 0), now);
     }
@@ -263,6 +284,28 @@ public class PaymentIntentService {
     }
     long remaining = Math.max(0, Duration.between(now, intent.getExpiresAt()).getSeconds());
     return new PaymentStatus("WAITING", "Đang chờ thanh toán", false, remaining);
+  }
+
+  @Transactional(readOnly = true)
+  public InvoicePaymentStatus invoiceStatus(Checkout checkout) {
+    var intent = checkout == null ? null : checkout.intent();
+    var status = intentStatus(intent);
+    return new InvoicePaymentStatus(status.status(), status.label(), status.confirmEnabled(), status.remainingSeconds(),
+        invoiceManualBlockReason(intent));
+  }
+
+  public String invoiceManualBlockReason(PaymentIntent intent) {
+    if (intent == null) return "";
+    if (PaymentIntent.RECEIVED.equals(intent.getStatus())) {
+      return "SePay đã xác minh đủ tiền. Hãy xác nhận thanh toán chuyển khoản.";
+    }
+    if (PaymentIntent.REVIEW_REQUIRED.equals(intent.getStatus()) && !canReplaceInvoiceQr(intent, now())) {
+      return "Hãy hoàn tất đối soát chuyển khoản trước khi thu bằng phương thức khác.";
+    }
+    if (!usesQr() && PaymentIntent.PENDING.equals(intent.getStatus())) {
+      return "Khôi phục cấu hình SePay để đối soát mã đã phát hành trước khi đổi phương thức thu tiền.";
+    }
+    return "";
   }
 
   private boolean canReplaceInvoiceQr(PaymentIntent intent, LocalDateTime now) {

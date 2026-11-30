@@ -231,6 +231,81 @@ class StaffOperationsIntegrationTest {
     assertEquals(250000L, id("select amount from dining_payments"));
   }
 
+  @Test
+  void blocksCashAfterReceivingAnInvoiceTransferAndKeepsCheckingTheQr() throws Exception {
+    enableSepay();
+    staff(post("/staff/shift/open").param("openingCash", "0")).andExpect(flash().attributeExists("notice"));
+    var reservationId = walkIn("Khách kiểm thử hóa đơn", tableOne);
+    String order = "/staff/orders/" + reservationId;
+    staff(post(order + "/open")).andExpect(flash().attributeExists("notice"));
+    staff(post(order + "/items").param("dishId", dishId.toString()).param("quantity", "1"))
+        .andExpect(flash().attributeExists("notice"));
+    staff(post(order + "/finalize")).andExpect(flash().attributeExists("notice"));
+    staff(post(order + "/payment-intent")).andExpect(flash().attributeExists("notice"));
+    var intent = checkout.invoiceCheckout(reservationId).intent();
+    sepayVerification.process(intent.getId(),
+        bankTransfer("already-transferred", intent, intent.getAmount().longValueExact(), intent.getCreatedAt()), false);
+
+    staff(get(order + "/payment-status")).andExpect(jsonPath("$.cashBlockReason", containsString("SePay đã xác minh")));
+    staff(get(order)).andExpect(content().string(containsString("<fieldset disabled=\"disabled\">")));
+    payCash(order).andExpect(flash().attributeExists("error"));
+    assertEquals(0L, id("select count(*) from dining_payments"));
+
+    doReturn(false).when(sepay).paymentReady();
+    staff(post(order + "/pay").param("method", "TRANSFER").param("paymentCode", intent.getPaymentCode()))
+        .andExpect(flash().attributeExists("notice"));
+    var settled = paymentIntents.findSettledPollableAfter(intent.getCreatedAt().minusHours(24), 0L, PageRequest.of(0, 2));
+    assertEquals(List.of(intent.getId()), settled.stream().map(PaymentIntent::getId).toList());
+    sepayVerification.process(intent.getId(),
+        bankTransfer("paid-again", intent, intent.getAmount().longValueExact(), intent.getCreatedAt().plusSeconds(1)), false);
+    assertEquals(PaymentIntent.APPLIED, paymentIntents.findById(intent.getId()).orElseThrow().getStatus());
+    assertEquals(1, sepayVerification.reviews(reservationId, PaymentIntent.INVOICE).size());
+    assertEquals(1L, id("select count(*) from dining_payments"));
+  }
+
+  @Test
+  void incompleteSepayConfigurationKeepsNewDepositsManualAndProtectsAnIssuedQr() throws Exception {
+    var intent = sepayDeposit(TODAY.atTime(13, 0));
+    doReturn(false).when(sepay).paymentReady();
+    assertFalse(checkout.usesQr());
+    var issued = reservations.findOneById(intent.getReservationId()).orElseThrow();
+    assertTrue(checkout.customerDeposit(issued).qrRequired());
+    assertFalse(checkout.customerDeposit(issued).status().payable());
+
+    var manual = pendingFixture("T3L-AUDIT-MANUAL", TODAY.plusDays(1), null);
+    manual.priceDeposit(BigDecimal.valueOf(500000), TODAY.plusDays(1).atTime(13, 0));
+    manual.waitForStaffBeforeDeposit();
+    manual = reservations.saveAndFlush(manual);
+    step(manual.getId(), Reservation.CONFIRMED).andExpect(flash().attributeExists("notice"));
+    var confirmed = reservations.findOneById(manual.getId()).orElseThrow();
+    assertFalse(checkout.customerDeposit(confirmed).qrRequired());
+    assertTrue(checkout.customerDeposit(confirmed).status().payable());
+  }
+
+  @Test
+  void notificationCountsUseTheSameActivePendingScopesAsTheirLists() throws Exception {
+    reservations.saveAndFlush(pendingFixture("T3L-AUDIT-READY", TODAY, null));
+    reservations.saveAndFlush(pendingFixture("T3L-AUDIT-DEPOSIT", TODAY, TODAY.atTime(12, 0)));
+    reservations.saveAndFlush(pendingFixture("T3L-AUDIT-EXPIRED", TODAY, TODAY.atTime(10, 0)));
+    reservations.saveAndFlush(pendingFixture("T3L-AUDIT-OLD", TODAY.minusDays(1), null));
+    staff(get("/staff/notifications/pending-bookings")).andExpect(jsonPath("$.count").value(2))
+        .andExpect(jsonPath("$.confirmation").value(1)).andExpect(jsonPath("$.deposit").value(1));
+    staff(get("/staff/reservations").param("scope", "pending-confirmation"))
+        .andExpect(content().string(containsString("T3L-AUDIT-READY")))
+        .andExpect(content().string(not(containsString("T3L-AUDIT-DEPOSIT"))));
+    staff(get("/staff/reservations").param("scope", "pending-deposit"))
+        .andExpect(content().string(containsString("T3L-AUDIT-DEPOSIT")))
+        .andExpect(content().string(not(containsString("T3L-AUDIT-EXPIRED"))));
+  }
+
+  private Reservation pendingFixture(String code, LocalDate date, LocalDateTime depositDue) {
+    var table = restaurantTables.findById(tableTwo).orElseThrow();
+    var booking = new Reservation(code, "Khách kiểm thử", "0900000000", null, table,
+        date, LocalTime.of(14, 0), 2, null, true);
+    if (depositDue != null) booking.priceDeposit(BigDecimal.valueOf(500000), depositDue);
+    return booking;
+  }
+
   private PaymentIntent sepayDeposit(LocalDateTime cutoff) {
     enableSepay();
     var table = restaurantTables.findById(tableOne).orElseThrow();
@@ -1036,11 +1111,14 @@ class StaffOperationsIntegrationTest {
     staff(post(order + "/voucher").param("code", "LESS100").param("operation", "apply")).andExpect(flash().attributeExists("error"));
     staff(post(order + "/finalize")).andExpect(flash().attributeExists("notice"));
     long orderId = id("select id from dining_orders");
-    paymentIntents.save(new PaymentIntent("QAVOUCHER1", PaymentIntent.INVOICE, booking, orderId,
+    var qr = paymentIntents.save(new PaymentIntent("QAVOUCHER1", PaymentIntent.INVOICE, booking, orderId,
         new BigDecimal("150000"), TODAY.atTime(13, 45), TODAY.atTime(14, 0)));
     staff(post(order + "/voucher").param("operation", "remove")).andExpect(flash().attributeExists("error"));
     assertEquals(150000L, id("select amount from payment_intents"));
     clock.at(TODAY.atTime(14, 1));
+    staff(post(order + "/pay").param("method", "DEPOSIT").param("received", "true")).andExpect(flash().attributeExists("error"));
+    qr.close();
+    paymentIntents.saveAndFlush(qr);
     staff(post(order + "/pay").param("method", "DEPOSIT").param("received", "true")).andExpect(flash().attributeExists("notice"));
     assertEquals(150000L, id("select deposit_applied from dining_payments"));
     assertEquals(1L, id("select count(*) from voucher_usages where status='USED' and demo=false"));

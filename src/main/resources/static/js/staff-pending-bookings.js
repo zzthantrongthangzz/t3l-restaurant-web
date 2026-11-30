@@ -1,11 +1,9 @@
 window.t3lPage.register(({ signal }) => {
-  const bubble = document.querySelector('[data-pending-bookings]');
-  if (!bubble) return;
+  const notices = [...document.querySelectorAll('[data-pending-bookings]')];
+  if (!notices.length) return;
 
-  const endpoint = bubble.dataset.endpoint;
-  const countLabel = bubble.querySelector('[data-pending-count]');
-  const topbar = bubble.hasAttribute('data-staff-notification');
-  const liveRegion = topbar ? document.querySelector('[data-staff-notification-status]') : null;
+  const endpoint = notices[0].dataset.endpoint;
+  const liveRegion = document.querySelector('[data-staff-notification-status]');
   let request;
 
   const refresh = async () => {
@@ -21,18 +19,23 @@ window.t3lPage.register(({ signal }) => {
       if (!response.ok) return;
       const result = await response.json();
       const count = Math.max(0, Number(result.count) || 0);
-      if (topbar) {
-        const label = count > 0 ? count + ' yêu cầu đặt bàn đang chờ' : 'Không có yêu cầu đặt bàn đang chờ';
-        countLabel.dataset.count = count > 99 ? '99+' : String(count);
-        countLabel.hidden = count === 0;
-        bubble.setAttribute('aria-label', 'Thông báo đặt bàn. ' + label);
-        bubble.title = label;
-        if (liveRegion && liveRegion.textContent !== label) liveRegion.textContent = label;
-        return;
+      const breakdown = `${result.confirmation} chờ xác nhận · ${result.deposit} chờ cọc / đối soát`;
+      const label = count ? `${count} yêu cầu đặt bàn đang chờ. ${breakdown}.` : 'Không có yêu cầu đặt bàn đang chờ.';
+      for (const notice of notices) {
+        const countLabel = notice.querySelector('[data-pending-count]');
+        if (notice.getAttribute('aria-label') !== label) notice.setAttribute('aria-label', label);
+        if (notice.hasAttribute('data-staff-notification')) {
+          countLabel.dataset.count = count > 99 ? '99+' : String(count);
+          countLabel.hidden = count === 0;
+          notice.title = label;
+        } else {
+          const description = notice.querySelector('[data-pending-breakdown]');
+          if (countLabel.textContent !== String(count)) countLabel.textContent = String(count);
+          if (description && description.textContent !== breakdown) description.textContent = breakdown;
+          notice.hidden = count === 0;
+        }
       }
-      countLabel.textContent = String(count);
-      bubble.hidden = count === 0;
-      bubble.setAttribute('aria-label', `Hiện có ${count} yêu cầu đặt bàn đang chờ. Mở danh sách để xử lý.`);
+      if (liveRegion && liveRegion.textContent !== label) liveRegion.textContent = label;
     } catch (error) {
       if (error.name !== 'AbortError') console.warn('Không thể cập nhật số yêu cầu đặt bàn đang chờ.', error);
     }

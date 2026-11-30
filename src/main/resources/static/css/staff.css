@@ -39,6 +39,7 @@ body.staff-page {
 .staff-pending-float[hidden] { display: none; }
 .staff-pending-float:hover { transform: translateY(-3px); box-shadow: 0 12px 30px color-mix(in srgb, var(--shadow-ink) 33%, transparent); }
 .staff-pending-float strong { display: grid; place-items: center; min-width: 27px; height: 27px; padding-inline: 6px; border-radius: 50%; background: var(--action); color: var(--on-action); }
+.staff-pending-float small { display: block; font-weight: 400; }
 .staff-header-inner, .staff-nav, .staff-main { width: min(1260px, calc(100% - 72px)); margin-inline: auto; }
 .staff-header-inner {
   display: flex;
@@ -86,10 +87,10 @@ body.staff-page {
   gap: 10px 20px;
 }
 .staff-page-heading { margin-bottom: 24px; }
-.staff-page-heading h1 { font: 600 clamp(1.8rem, 4vw, 2.85rem)/1.2 var(--font-serif); overflow-wrap: anywhere; }
+.staff-page-heading h1 { font: 600 clamp(1.8rem, 4vw, 2.85rem)/1.2 var(--font-sans); overflow-wrap: anywhere; }
 .staff-page-heading p { margin: 7px 0 0; color: var(--staff-muted); }
 .staff-page h1, .staff-page h2, .staff-page h3 { margin: 0; }
-.staff-page h2 { font: 600 clamp(1.2rem, 2.6vw, 1.5rem)/1.35 var(--font-serif); overflow-wrap: anywhere; }
+.staff-page h2 { font: 600 clamp(1.2rem, 2.6vw, 1.5rem)/1.35 var(--font-sans); overflow-wrap: anywhere; }
 .staff-page h3 { font-size: 1.05rem; line-height: 1.35; }
 .staff-page .staff-kicker { color: var(--staff-accent); font-size: var(--text-label); font-weight: 600; margin: 0 0 6px; }
 .staff-back { margin-bottom: 10px; display: inline-flex; align-items: center; min-height: 36px; }
@@ -132,7 +133,7 @@ a.staff-metric:hover { border-color: var(--accent-text); background: var(--surfa
 .staff-metric span { color: var(--staff-muted); font-size: var(--text-label); }
 .staff-metric strong, .staff-total {
   color: var(--staff-accent);
-  font: 600 clamp(1.3rem, 2.7vw, 1.9rem)/1.15 var(--font-serif);
+  font: 600 clamp(1.3rem, 2.7vw, 1.9rem)/1.15 var(--font-sans);
   font-variant-numeric: lining-nums tabular-nums;
   overflow-wrap: anywhere;
 }
@@ -297,6 +298,7 @@ a.staff-metric:hover { border-color: var(--accent-text); background: var(--surfa
 .staff-badge.is-warning { background: var(--warning-wash); color: var(--warning); }
 .staff-payment-options { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); align-items: start; }
 .staff-payment-option { display: grid; gap: .8rem; padding: 1rem; border: 1px solid var(--staff-line); border-radius: 14px; }
+.staff-payment-option fieldset { display: grid; gap: .8rem; min-width: 0; margin: 0; padding: 0; border: 0; }
 .staff-qr-payment { grid-column: 1 / -1; }
 .staff-payment-status { margin: 0; font-weight: 700; color: var(--warning); }
 .staff-transfer-details { display: grid; grid-template-columns: minmax(180px, 240px) minmax(240px, 1fr); gap: 1rem; align-items: center; }

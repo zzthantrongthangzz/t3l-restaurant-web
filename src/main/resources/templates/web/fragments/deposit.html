@@ -37,15 +37,17 @@
       th:attr="data-seconds=${paymentStatus.remainingSeconds}"
       th:text="${lookupDeposit == true ? 'Đang kiểm tra thời hạn thanh toán…' : ''}"></p>
 
-  <div class="deposit-transfer" data-deposit-action th:if="${qrPayments and paymentStatus.payable and depositCheckout != null and depositCheckout.hasQr()}">
-    <img class="deposit-qr" th:src="${depositCheckout.qrUrl}" alt="Mã QR chuyển khoản tiền đặt cọc" width="260" height="260" />
+  <div class="deposit-transfer" data-deposit-action th:if="${qrPayments and paymentStatus.payable and depositCheckout != null and (depositCheckout.hasQr() or demoEnabled)}">
+    <img th:if="${depositCheckout.hasQr()}" class="deposit-qr" th:src="${depositCheckout.qrUrl}" alt="Mã QR chuyển khoản tiền đặt cọc" width="260" height="260" />
     <div class="deposit-bank-info">
+      <th:block th:if="${depositCheckout.hasQr()}">
       <p><span>Ngân hàng</span><strong th:text="${depositCheckout.bankName}"></strong></p>
       <p><span>Số tài khoản</span><strong th:text="${depositCheckout.bankAccount}"></strong></p>
       <p><span>Chủ tài khoản</span><strong th:text="${depositCheckout.accountHolder}"></strong></p>
       <p th:unless="${lookupDeposit == true}"><span>Số tiền</span><strong th:text="${#numbers.formatInteger(depositCheckout.intent.amount,1,'POINT') + ' đ'}"></strong></p>
       <p><span>Nội dung chuyển khoản</span><strong data-payment-code th:text="${depositCheckout.intent.paymentCode}"></strong></p>
       <button th:unless="${lookupDeposit == true}" class="home-button is-outline" type="button" data-copy-payment-code>Sao chép nội dung</button>
+      </th:block>
       <details class="booking-payment-demo" th:if="${demoEnabled}" th:remove="${lookupDeposit == true ? 'none' : 'tag'}">
         <summary th:if="${lookupDeposit == true}">Công cụ kiểm thử · DEMO</summary>
         <form th:action="@{/reservations/{code}/payment-demo(code=${booking.code})}" method="post" class="deposit-demo-form">

@@ -67,10 +67,9 @@ public class VoucherQuoteController {
     visit.setGuests(guests);
     if (draft != null) {
       var customer = customers.signedInCustomer(authentication);
-      var saved = drafts.read(request.getSession(false), draft, customer == null ? null : customer.getId());
-      if (saved == null) throw new BookingException("time", "Phiên đặt bàn đã hết hạn. Vui lòng mở lại biểu mẫu.");
-      visit.setPreferredKind(saved.getPreferredKind());
-      visit.setPreferredArea(saved.getPreferredArea());
+      if (drafts.read(request.getSession(false), draft, customer == null ? null : customer.getId()) == null) {
+        throw new BookingException("time", "Phiên đặt bàn đã hết hạn. Vui lòng mở lại biểu mẫu.");
+      }
     }
     return totals(gross, discount, bookings.estimateWebsiteDeposit(visit, gross.subtract(discount)), BigDecimal.ZERO);
   }
@@ -90,6 +89,7 @@ public class VoucherQuoteController {
 
   @ExceptionHandler(BookingException.class)
   public ResponseEntity<?> invalid(BookingException error) {
-    return ResponseEntity.badRequest().body(Map.of("message",error.getMessage()));
+    return ResponseEntity.badRequest().body(Map.of("message", error.getMessage(),
+        "field", error.getField() == null ? "" : error.getField()));
   }
 }

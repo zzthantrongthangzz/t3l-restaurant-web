@@ -184,7 +184,7 @@ public class ReservationLookupController {
     model.addAttribute("depositRefundTerms", bookings.depositRefundTerms());
     model.addAttribute("depositCheckout", deposit.checkout());
     model.addAttribute("paymentStatus", deposit.status());
-    model.addAttribute("qrPayments", paymentIntents.usesQr());
+    model.addAttribute("qrPayments", deposit.qrRequired());
     model.addAttribute("demoEnabled", sepay.demoAllowed());
     boolean owned = bookings.owns(booking, customer);
     model.addAttribute("ownedBooking", owned);

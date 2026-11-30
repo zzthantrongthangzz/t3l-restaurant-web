@@ -15,6 +15,8 @@ window.t3lPage.register(({ signal, state }) => {
   const code = form.querySelector('[data-voucher-code]');
   const offers = form.querySelector('[data-voucher-select]');
   const voucherMessage = form.querySelector('[data-voucher-message]');
+  const removeVoucher = form.querySelector('[data-booking-remove-voucher]');
+  const retryQuote = form.querySelector('[data-booking-retry-quote]');
   const quotePanels = panels.slice(1).map(panel => ({
     status: panel.querySelector('[data-booking-quote-status]'),
     amounts: [...panel.querySelectorAll('[data-booking-amount]')]
@@ -141,6 +143,8 @@ window.t3lPage.register(({ signal, state }) => {
     const voucherCode = reviewing && skipCart ? '' : code?.value.trim();
     if (reviewing) {
       voucherStatus(voucherCode ? 'Đang kiểm tra mã…' : '');
+      if (removeVoucher) removeVoucher.hidden = true;
+      retryQuote.hidden = true;
       confirm.disabled = true;
     }
     status.textContent = reviewing ? 'Đang cập nhật tổng tiền…' : '';
@@ -156,29 +160,39 @@ window.t3lPage.register(({ signal, state }) => {
         let voucherIssue = '';
         let response = await requestQuote(voucherCode, request);
         if (request.signal.aborted) return;
-        if (voucherCode && !response.ok) {
+        if (voucherCode && !response.ok && response.result.field === 'voucherCode') {
           const message = response.result.message || 'Chưa thể kiểm tra mã voucher.';
-          if (reviewing) voucherStatus(message, true);
-          else voucherIssue = message;
+          if (reviewing) {
+            voucherStatus(message, true);
+            removeVoucher.hidden = false;
+            status.textContent = 'Sửa hoặc bỏ mã voucher để cập nhật tổng tiền.';
+            return;
+          }
+          voucherIssue = message;
           response = await requestQuote('', request);
-        } else if (voucherCode && reviewing) {
+        } else if (voucherCode && reviewing && response.ok) {
           voucherStatus('Mã hợp lệ với giỏ hiện tại. T3L giữ lượt dùng khi yêu cầu được lưu.');
           if (explicit) document.dispatchEvent(new Event('t3l:voucher-applied'));
         }
         if (request.signal.aborted) return;
         if (response.ok) {
-          quoted = true;
-          if (reviewing && expectedDeposit) expectedDeposit.value = response.result.deposit;
           showQuote(response.result, amounts);
-          if (reviewing) reviewTotal.textContent = currency.format(BigInt(response.result.gross)) + ' đ';
+          if (reviewing) {
+            expectedDeposit.value = response.result.deposit;
+            reviewTotal.textContent = currency.format(BigInt(response.result.gross)) + ' đ';
+          }
           status.textContent = voucherIssue;
+          quoted = true;
         } else status.textContent = response.result.message || 'Chưa thể cập nhật tổng tiền.';
       } catch (error) {
         if (request.signal.aborted) return;
         status.textContent = 'Chưa thể cập nhật tổng tiền. Vui lòng thử lại.';
         if (voucherCode && reviewing) voucherStatus('Chưa thể kiểm tra mã voucher.');
       } finally {
-        if (reviewing && !request.signal.aborted && !submitting) confirm.disabled = !!expectedDeposit && !quoted;
+        if (reviewing && !request.signal.aborted && !submitting) {
+          confirm.disabled = !quoted;
+          retryQuote.hidden = quoted || removeVoucher?.hidden === false;
+        }
       }
     }, delay);
   }
@@ -241,6 +255,13 @@ window.t3lPage.register(({ signal, state }) => {
     if (button.hasAttribute('data-booking-next')) advance(Number(button.dataset.bookingNext));
     if (button.hasAttribute('data-booking-skip')) advance(3, true);
     if (button.hasAttribute('data-voucher-preview')) checkVoucher();
+    if (button === retryQuote) queueQuote();
+    if (button === removeVoucher) {
+      code.value = '';
+      syncOffers();
+      code.focus();
+      queueQuote();
+    }
   });
   form.addEventListener('keydown', event => {
     if (event.key !== 'Enter' || event.isComposing || !event.target.matches('input:not([type=checkbox])')) return;
@@ -275,7 +296,7 @@ window.t3lPage.register(({ signal, state }) => {
       return;
     }
     if (button === confirm) {
-      if (current !== 3 || !validateDetails() || !consent.reportValidity()) {
+      if (current !== 3 || confirm.disabled || !validateDetails() || !consent.reportValidity()) {
         event.preventDefault();
         return;
       }

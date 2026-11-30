@@ -84,23 +84,57 @@ SOURCE /docker-entrypoint-initdb.d/19_preorder_cart.sql;
 SOURCE /docker-entrypoint-initdb.d/20_sepay_payments.sql;
 ```
 
-Script 17 đồng bộ link ảnh theo tên món mẫu. Có thể bỏ qua script 17 nếu muốn giữ các ảnh đã thay trên database hiện tại.
+Script 17 điền link ảnh Cloudinary cho các món mẫu có URL trống. Các URL ảnh đã lưu được giữ nguyên.
 
 Với database đã có bảng `reservation_emails`, chạy `26_reservation_email_checks.sql` để đồng bộ các giá trị hợp lệ của loại và trạng thái email. Với container hiện có, chép riêng script vào container bằng `docker compose cp database/mysql/26_reservation_email_checks.sql mysql:/tmp/26_reservation_email_checks.sql`. Trong dấu nhắc MySQL, chọn database bằng `USE t3l_restaurant;` rồi chạy `SOURCE /tmp/26_reservation_email_checks.sql;`. Có thể chạy lại script. Docker Compose tự nạp script khi khởi tạo volume mới.
 
-Chạy `27_table_capacities.sql` nếu chưa chạy, rồi chạy `30_large_tables.sql` theo cùng cách để chuẩn hóa sức chứa trên database hiện có. Danh mục mặc định có 10 bàn nhỏ (4 chỗ), 5 bàn vừa (8 chỗ), 5 bàn lớn (15 chỗ) và 4 phòng VIP (30 chỗ). Script thêm các bàn lớn từ Bàn 019 đến Bàn 023 và bàn nhỏ Bàn 024, giữ các mã bàn và lịch đặt hiện có. Nếu một lượt đặt đang mở vượt sức chứa mới, cần xử lý lượt đó trước khi chạy lại. Docker Compose tự nạp các script khi tạo volume mới.
+Chạy `27_table_capacities.sql` nếu chưa chạy, rồi chạy `30_large_tables.sql` theo cùng cách để chuẩn hóa sức chứa trên database hiện có. Danh mục mặc định có 10 bàn nhỏ (4 chỗ), 5 bàn vừa (8 chỗ), 5 bàn lớn (15 chỗ) và 4 phòng VIP (8 chỗ/phòng). Script thêm các bàn lớn từ Bàn 019 đến Bàn 023 và bàn nhỏ Bàn 024, giữ các mã bàn và lịch đặt hiện có. Với database đã chạy `27`, chỉ cần chạy thêm `36_vip_capacity.sql` để cập nhật riêng phòng VIP. Nếu một lượt đặt đang mở vượt sức chứa mới, cần xử lý lượt đó trước khi chạy lại. Docker Compose tự nạp các script khi tạo volume mới.
 
 Mỗi thành viên dùng `.env` riêng. Các giá trị MySQL trong file đó được dùng cho cả Docker Compose và Spring Boot. Đặt mật khẩu nhân viên/admin qua `APP_STAFF_PASSWORD` và `APP_ADMIN_PASSWORD`, rồi đăng nhập tại `/staff/login`. Với bản chạy dùng chung, thay `APP_JWT_SECRET` bằng khóa ngẫu nhiên tối thiểu 32 byte, mã hóa Base64.
 
 Nếu cần cùng nhìn thấy các lượt đặt và thay đổi thực đơn mới phát sinh, dùng MySQL và MongoDB dành riêng cho nhóm. Chia sẻ trực tiếp `MYSQL_URL`, `MYSQL_USER`, `MYSQL_PASSWORD` và `MONGODB_URI` qua kênh riêng. Chỉ đưa `.env.example` và dữ liệu giả định vào Git.
 
-MySQL mới tạo bằng Docker Compose tự nạp `23_operating_data.sql`, `25_operating_examples.sql` và `31_operating_workflows.sql` sau khi đã có danh mục, nhật ký và sức chứa mới. MongoDB tự nạp FAQ từ `database/mongodb/01_faq_seed.js`. Dữ liệu gồm đặt chờ, lượt đã xác nhận, lượt kèm món và cọc, bàn đang phục vụ, hóa đơn có voucher, ca đã đối soát, liên hệ, yêu cầu đổi lịch và lịch sử truy cập. Nhật ký tạo bàn và các mốc đặt bàn liên kết bằng ID. Tài khoản quản trị mặc định hiển thị tên **Admin**. Email thực hành có dạng `t3l.886413+ten@gmail.com`; chương trình không gửi mail đến các địa chỉ này. Admin có thể cấp mật khẩu cho nhân viên bổ sung khi cần.
+MySQL mới tạo bằng Docker Compose tự nạp `23_operating_data.sql`, `25_operating_examples.sql` và `31_operating_workflows.sql` sau khi đã có danh mục, nhật ký và sức chứa mới. MongoDB tự nạp FAQ từ `database/mongodb/01_faq_seed.js`. Dữ liệu gồm lượt đã xác nhận, bàn đang phục vụ, hóa đơn có voucher, ca đã đối soát, liên hệ và lịch sử truy cập. Danh sách đặt bàn và yêu cầu đổi lịch chờ duyệt khởi đầu trống. Nhật ký tạo bàn và các mốc đặt bàn liên kết bằng ID. Tài khoản quản trị mặc định hiển thị tên **Admin**. Email thực hành có dạng `t3l.886413+ten@gmail.com`; chương trình không gửi mail đến các địa chỉ này. Admin có thể cấp mật khẩu cho nhân viên bổ sung khi cần.
 
 Với MySQL đã chạy trước đây, sao lưu rồi chạy `23_operating_data.sql` và `25_operating_examples.sql` nếu chưa nạp. Tiếp theo chạy `28_employee_audit.sql`, `30_large_tables.sql` và `31_operating_workflows.sql`. Chỉ chạy bộ dữ liệu này trên database thực hành. Script `31` sửa email cũ của các hồ sơ do bộ dữ liệu tạo và thêm các lượt cho khung giờ hợp lệ kế tiếp, bỏ qua bàn trùng lịch. Chạy lại trong cùng ngày giữ trạng thái, món và cọc của các lượt đã có. Nếu phiên bản cũ từng tạo sáu bàn thử, chạy `24_consolidate_legacy_inventory.sql` trước để chuyển các lượt cũ về bàn đúng loại. Với MongoDB đang có dữ liệu, chạy lại script FAQ để thêm câu hỏi mới.
 
-Để thử xác nhận, tìm Bàn 024 trong **Sơ đồ bàn → Có lịch chờ**. Đây là lượt giữ chỗ chưa cọc, có thể duyệt trực tiếp. Bàn 013 có lượt đã xác nhận để thử nhận bàn trong ngày sau khi mở ca. Bàn 023 có lượt chờ kèm món và cọc để thử đối soát thủ công theo cấu hình mặc định. Khung giờ phụ thuộc thời điểm nạp, nếu đã hết giờ nhận khách thì các lượt mới nằm vào ngày kế tiếp.
+Để thử xác nhận, gửi yêu cầu mới từ trang **Đặt bàn** của khách hàng rồi vào **Nhân viên → Đặt bàn** để duyệt. Bàn 013 có lượt đã xác nhận để thử nhận bàn sau khi mở ca. Lịch mẫu chuyển sang ngày kế tiếp khi đã hết giờ nhận khách.
 
 Sơ đồ nội bộ ngày hiện tại ưu tiên lượt đang phục vụ và hiển thị thêm giờ đặt kế tiếp. Nhân viên vẫn có thể nhận lượt vãng lai nếu toàn bộ thời lượng phục vụ dự kiến kết thúc trước hoặc đúng giờ hẹn. Khách đặt online xem tình trạng theo giờ họ chọn.
+
+### Database thực hành có sẵn hóa đơn
+
+Từ thư mục dự án chứa `.env`, chạy Docker Compose với cấu hình thực hành. Cấu hình này dùng volume riêng, MySQL ở cổng `3308` và MongoDB ở cổng `27020`.
+
+```powershell
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+docker compose -f docker-compose.demo.yml up -d --wait mysql mongodb
+```
+
+Để chạy website với database thực hành, dùng PowerShell tại thư mục dự án.
+
+```powershell
+$env:MYSQL_URL = 'jdbc:mysql://127.0.0.1:3308/t3l_restaurant?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Ho_Chi_Minh'
+$env:MONGODB_URI = 'mongodb://127.0.0.1:27020/t3l_restaurant'
+$env:SERVER_PORT = '8086'
+$env:SERVER_ADDRESS = '127.0.0.1'
+$env:APP_STAFF_USERNAME = '23729371'
+$env:APP_ADMIN_USERNAME = 'admin'
+$env:SEPAY_ENABLED = 'false'
+.\mvnw.cmd '-Dspring-boot.run.arguments=--app.reservation-mail.worker-enabled=false --app.chat.vector-uri=' spring-boot:run
+```
+
+Mở <http://localhost:8086/staff/login>. Các tài khoản thực hành dùng chung mật khẩu `12345678` và lưu mật khẩu dưới dạng BCrypt.
+
+| Tên đăng nhập | Họ tên | Vai trò |
+| --- | --- | --- |
+| `23729371` | Thân Trọng Thắng | Nhân viên |
+| `23731211` | Hoàng Thành Long | Nhân viên |
+| `23668971` | Lê Nhật Tân | Nhân viên |
+| `23707391` | Nguyễn Văn Tân | Nhân viên |
+| `admin` | Admin | Quản trị viên |
+
+Dữ liệu gồm 15 lượt đã hoàn tất của 7 khách mẫu. Mỗi lượt có hóa đơn đã thanh toán, chi tiết món theo giá tại thời điểm bán, khoản thu qua tiền mặt hoặc chuyển khoản và ca đã đối soát. Mở **Quản trị → Hóa đơn** và chọn ngày bắt đầu lùi ít nhất 310 ngày để xem toàn bộ. Các giao dịch là dữ liệu thực hành được ghi nhận trong ứng dụng.
 
 ### AI ChatBox
 
@@ -113,6 +147,16 @@ docker compose --profile atlas-local up -d mongodb-vector
 ```
 
 Gemini dùng mặc định `gemini-3.1-flash-lite` và `gemini-embedding-001` với 768 chiều. Ứng dụng tự tạo index `semantic` và chạy đồng bộ định kỳ từ FAQ đã xuất bản cùng thông tin công khai của nhà hàng. Lần chạy đầu có thể mất thời gian để index sẵn sàng. Khi dịch vụ AI chưa sẵn sàng, ChatBox vẫn xử lý được các câu hỏi khớp dữ liệu nhà hàng và các yêu cầu đặt bàn đủ thông tin.
+
+Với bản thực hành ở cổng `8086`, Atlas Local dùng cổng `27021` và volume riêng. Giữ `GEMINI_API_KEY` trong `.env`. Nếu website thực hành đang chạy, dừng phiên Maven đó bằng `Ctrl+C`, giữ các biến môi trường từ phần chạy thực hành và dùng lệnh sau để bật Vector Search.
+
+```powershell
+docker compose -f docker-compose.demo.yml --profile atlas-local up -d --wait mysql mongodb mongodb-vector
+$env:CHAT_VECTOR_MONGODB_URI = 'mongodb://127.0.0.1:27021/t3l_restaurant?directConnection=true'
+.\mvnw.cmd '-Dspring-boot.run.arguments=--app.reservation-mail.worker-enabled=false' spring-boot:run
+```
+
+Nếu mở cửa sổ PowerShell mới, thiết lập lại các biến cho MySQL, MongoDB và cổng website ở phần chạy thực hành trước khi chạy Maven. Khi Atlas Local sẵn sàng, mở <http://localhost:8086/> và chọn **Trợ lý T3L**.
 
 Để chạy cả hai test MongoDB thật, đặt `T3L_CHAT_MONGO_TEST_URI` và `T3L_CHAT_VECTOR_TEST_URI` trỏ vào dịch vụ QA trước khi chạy `.\mvnw.cmd verify`. URI của Atlas phải chứa tên database. Các test này tạo rồi dọn dữ liệu QA riêng.
 
@@ -157,7 +201,7 @@ Với MySQL đã có dữ liệu, chạy `database/mysql/35_sepay_transfers.sql`
 
 ## Script database
 
-- `database/mysql/01_schema_seed.sql`: cấu trúc cho cài mới, 18 bàn và 3 yêu cầu đặt bàn mẫu; Docker chạy tiếp `04` để đồng bộ danh mục 54 món.
+- `database/mysql/01_schema_seed.sql` tạo cấu trúc ban đầu và 18 bàn. Docker chạy tiếp `04` để đồng bộ danh mục 54 món.
 - `database/mysql/16_table_kinds.sql` chuẩn hóa loại bàn. Chạy sau bản nâng cấp `14_admin_workspace.sql` nếu đang dùng database đã tạo trước bản này. Docker chạy tập lệnh khi khởi tạo database mới.
 - `database/mysql/02_single_restaurant_migration.sql`: chuyển database cũ có chi nhánh/khu sang mô hình một nhà hàng; giữ một bản của mỗi mã bàn và trỏ reservation cũ sang bàn đó.
 - `database/mysql/03_sample_data.sql`: nạp bàn, món và đặt bàn mẫu cho database đã migrate. Chạy lại `27_table_capacities.sql` rồi `30_large_tables.sql` sau script mẫu để áp dụng sức chứa mới.

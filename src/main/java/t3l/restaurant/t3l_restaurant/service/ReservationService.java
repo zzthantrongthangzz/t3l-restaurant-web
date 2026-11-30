@@ -195,7 +195,7 @@ public class ReservationService {
     var preorderOrder=preorders.apply(saved, null, preorder, now());
     var net=preorder.total().subtract(preorderOrder==null ? BigDecimal.ZERO : preorderOrder.getVoucherDiscount());
     var deposit = walkIn ? BigDecimal.ZERO : depositPolicy.required(assigned, net);
-    if (selectedKind && form.getExpectedDeposit() != null && form.getExpectedDeposit().compareTo(deposit) != 0) {
+    if (actor == null && form.getExpectedDeposit() != null && form.getExpectedDeposit().compareTo(deposit) != 0) {
       throw new BookingException("expectedDeposit", "Tiền cọc dự kiến đã thay đổi. Vui lòng xem lại số tiền và xác nhận lại.");
     }
     booking.priceDeposit(deposit, depositPolicy.paymentDeadline(booking, now()));
@@ -418,7 +418,7 @@ public class ReservationService {
     }
     if (CONFIRMED.equals(status)) requireTable(active, tableId(booking), booking.getStartsAt(),
         booking.effectiveEndsAt(schedule.getDurationMinutes()), booking.getGuestCount(), booking.getId(), false);
-    if (paymentIntents.usesQr() && CONFIRMED.equals(status) && booking.isDepositOutstanding()) {
+    if (CONFIRMED.equals(status) && paymentIntents.usesDepositQr(booking)) {
       throw new BookingException(null, "Chưa nhận đủ tiền cọc đã yêu cầu. Hãy chờ SePay xác minh giao dịch trước khi xác nhận.");
     }
     Kind kind = CONFIRMED.equals(status) ? Kind.CONFIRMED : PENDING.equals(booking.getStatus()) ? Kind.REJECTED : Kind.CANCELLED;
@@ -504,11 +504,11 @@ public class ReservationService {
 
   @Transactional(isolation = Isolation.READ_COMMITTED)
   public void submitDepositReference(Long id, Long customerId, String reference) {
-    if (paymentIntents.usesQr()) throw new BookingException(null, "Hãy dùng mã thanh toán do hệ thống cấp.");
     String normalized = references.normalize(reference, 4);
     tables.lockInventory();
     Reservation booking = lockBooking(id);
     if (!Objects.equals(booking.getCustomerId(), customerId)) throw new BookingException(null, "Bạn không có quyền gửi mã cho lượt đặt này.");
+    if (paymentIntents.usesDepositQr(booking)) throw new BookingException(null, "Mã QR đã phát hành cần được đối soát.");
     if (!"WAITING_PAYMENT".equals(booking.getDepositStatus()) || !CONFIRMED.equals(booking.getStatus())
         || booking.hasExpiredDeposit(now())) {
       throw new BookingException(null, "Đặt bàn chưa được duyệt hoặc không còn chờ thanh toán cọc.");
@@ -537,10 +537,10 @@ public class ReservationService {
   @PreAuthorize("hasAnyRole('STAFF', 'ADMIN') and #actor == authentication.name")
   @Transactional(isolation = Isolation.READ_COMMITTED)
   public void recordStaffDeposit(Long id, BigDecimal amount, String reference, String actor) {
-    if (paymentIntents.usesQr()) throw new BookingException(null, "Hãy dùng mã QR cọc của lượt đặt này.");
     String normalized = references.normalize(reference, 4);
     tables.lockInventory();
     var booking = lockBooking(id);
+    if (paymentIntents.usesDepositQr(booking)) throw new BookingException(null, "Mã QR đã phát hành cần được đối soát.");
     var now = now();
     if (!CONFIRMED.equals(booking.getStatus()) || !"WAITING_PAYMENT".equals(booking.getDepositStatus())
         || booking.hasExpiredDeposit(now)) {
@@ -626,7 +626,7 @@ public class ReservationService {
     if (affected) vouchers.guardDeposit(booking,required);
     booking.priceDeposit(required,depositPolicy.paymentDeadline(booking,now()));
     if (released) record(booking,null,"Voucher đã được gỡ vì giỏ món không còn đủ điều kiện.");
-    if (PENDING.equals(booking.getStatus()) && !paymentIntents.usesQr()) booking.waitForStaffBeforeDeposit();
+    if (PENDING.equals(booking.getStatus()) && !paymentIntents.usesDepositQr(booking)) booking.waitForStaffBeforeDeposit();
     paymentIntents.ensureDepositIntent(booking);
   }
 

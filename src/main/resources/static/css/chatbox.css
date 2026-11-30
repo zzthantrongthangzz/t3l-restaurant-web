@@ -84,7 +84,7 @@
   border-bottom: 1px solid var(--chat-edge);
   background: var(--surface-muted);
 }
-.t3l-chat-header h2 { margin: 0; font: 600 22px/1.2 Georgia, serif; color: var(--chat-accent); }
+.t3l-chat-header h2 { margin: 0; font: 600 22px/1.2 var(--font-sans); color: var(--chat-accent); }
 .t3l-chat-header p { margin: 3px 0 0; color: var(--chat-muted); font-size: 14px; }
 .t3l-chat .t3l-chat-close {
   min-width: 42px;

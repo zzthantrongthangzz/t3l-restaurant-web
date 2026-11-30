@@ -174,6 +174,10 @@ public class DiningOrderService {
     }
     requireSeated(booking);
     if (!DiningOrder.FINALIZED.equals(order.getStatus())) throw new BookingException(null, "Hãy chốt hóa đơn trước khi thu tiền.");
+    var invoiceQr = paymentIntents.findFirstByPaymentTypeAndOrderIdOrderByIdDesc(PaymentIntent.INVOICE, order.getId())
+        .orElse(null);
+    String blocked = qrPayments.invoiceManualBlockReason(invoiceQr);
+    if (!blocked.isEmpty()) throw new BookingException(null, blocked);
     var applied = booking.getAvailableDeposit().min(order.getTotalAmount());
     boolean covered = applied.compareTo(order.getTotalAmount()) == 0;
     if (covered != "DEPOSIT".equals(method)) {
@@ -200,7 +204,7 @@ public class DiningOrderService {
   @PreAuthorize("hasAnyRole('STAFF', 'ADMIN') and #actor == authentication.name")
   @Transactional(isolation = Isolation.READ_COMMITTED)
   public void collectVerifiedTransfer(Long reservationId, String paymentCode, String actor) {
-    if (!qrPayments.usesQr() || paymentCode == null || paymentCode.isBlank()) {
+    if (paymentCode == null || paymentCode.isBlank()) {
       throw new BookingException(null, "Hãy chọn mã thanh toán đã được xác minh.");
     }
     tables.lockInventory();

@@ -16,7 +16,6 @@ import org.springframework.test.util.ReflectionTestUtils;
 import t3l.restaurant.t3l_restaurant.config.RestaurantInfo;
 import t3l.restaurant.t3l_restaurant.document.FaqEntry;
 import t3l.restaurant.t3l_restaurant.entity.Dish;
-import t3l.restaurant.t3l_restaurant.entity.TableKind;
 import t3l.restaurant.t3l_restaurant.entity.UserAccount;
 import t3l.restaurant.t3l_restaurant.repository.DishRepository;
 import t3l.restaurant.t3l_restaurant.repository.FaqRepository;
@@ -56,8 +55,7 @@ class ChatTest {
   @Test
   void invalidBookingChangesNeverReuseTheOldValueOrConsultTheModel() {
     when(schedule.today()).thenReturn(LocalDate.of(2026, 11, 20));
-    when(reservations.websiteOptions(any(), any())).thenReturn(
-        List.of(new ReservationService.WebsiteOption(TableKind.SMALL,"Sảnh chính",4,BigDecimal.ZERO)));
+    when(reservations.estimateWebsiteDeposit(any(), any())).thenReturn(BigDecimal.ZERO);
     var assistant = new ChatAssistant(gemini, knowledge, dishes, reservations, schedule);
     var first = assistant.reply("Đặt bàn ngày mai 18h cho 4 khách", List.of(), null);
     assertThat(first.reply().draft()).isTrue();

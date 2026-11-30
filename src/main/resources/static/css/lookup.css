@@ -1,7 +1,7 @@
 /* Reservation lookup and customer requests only. */
 .lookup-main { padding-block: 160px 75px; }
 .lookup-intro { display: flex; justify-content: space-between; align-items: flex-end; gap: 35px; margin-bottom: 42px; }
-.lookup-intro h1 { margin-top: 20px; font: 400 clamp(36px, 4vw, 55px)/1.35 var(--home-serif); letter-spacing: -1px; }
+.lookup-intro h1 { margin-top: 20px; font: 400 clamp(36px, 4vw, 55px)/1.35 var(--font-sans); letter-spacing: -1px; }
 .lookup-intro h1 em { color: var(--home-bronze); }
 .lookup-intro > p { color: var(--home-muted); font-size: var(--text-body); line-height: 1.9; padding-bottom: 5px; }
 .lookup-form { background: var(--surface); color: var(--text); padding: 31px 35px; border-top: 3px solid var(--home-bronze); }
@@ -95,7 +95,7 @@
 .lookup-history > h2 { margin-bottom: 28px; }
 .lookup-history-card { padding: 25px 28px; border: 1px solid var(--home-line); background: var(--surface); margin-top: 18px; }
 .lookup-history-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 17px; }
-.lookup-history-top h3 { font: 400 23px/1.5 var(--home-serif); }
+.lookup-history-top h3 { font: 400 23px/1.5 var(--font-sans); }
 .lookup-history-date { color: var(--text-muted); font-size: var(--text-caption); margin-top: 12px !important; }
 .lookup-history-schedule { display: grid; grid-template-columns: 1fr 1fr; gap: 25px; border-block: 1px solid var(--home-line); padding-block: 17px; margin-top: 18px; }
 .lookup-history-schedule span { display: block; color: var(--text-muted); font-size: var(--text-label); margin-bottom: 5px; }
@@ -150,7 +150,7 @@
 .booking-detail-container .account-heading::before { display: none; }
 .booking-detail-container .lookup-alert + .booking-detail-status { margin-top: 12px; }
 .booking-detail-container :is(.account-heading h1, .booking-detail-heading h1) {
-  font: 500 clamp(2rem, 4.4vw, 3.45rem)/1.15 var(--font-serif);
+  font: 500 clamp(2rem, 4.4vw, 3.45rem)/1.15 var(--font-sans);
   color: var(--text);
   margin: 0;
 }
@@ -177,7 +177,7 @@
 .booking-detail-container .lookup-details { gap: 12px 18px; margin: 13px 0 0; }
 .booking-detail-info > .lookup-details dd { font-size: 1.02rem; font-weight: 650; }
 .booking-detail-container :is(.booking-detail-info, .booking-detail-order) h2,
-.booking-detail-container .deposit-payment h3 { font: 500 clamp(1.25rem, 2.4vw, 1.55rem)/1.3 var(--font-serif); }
+.booking-detail-container .deposit-payment h3 { font: 500 clamp(1.25rem, 2.4vw, 1.55rem)/1.3 var(--font-sans); }
 .booking-detail-info > .home-text-link { margin-top: 12px; font-size: var(--text-label); }
 .booking-detail-disclosure > summary {
   cursor: pointer;

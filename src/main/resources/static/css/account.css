@@ -76,13 +76,13 @@
 }
 .account-area .account-heading h1 {
   margin: 0;
-  font: 500 clamp(2.2rem, 4.4vw, 3.75rem)/1.16 var(--font-serif);
+  font: 500 clamp(2.2rem, 4.4vw, 3.75rem)/1.16 var(--font-sans);
   letter-spacing: -.045em;
   overflow-wrap: anywhere;
 }
 .account-area .account-content h2 {
   margin: 0;
-  font: 500 clamp(1.28rem, 2.3vw, 1.75rem)/1.28 var(--font-serif);
+  font: 500 clamp(1.28rem, 2.3vw, 1.75rem)/1.28 var(--font-sans);
   letter-spacing: -.02em;
 }
 .account-area :focus-visible { outline: 2px solid var(--account-accent); outline-offset: 3px; }
@@ -184,7 +184,7 @@
 .account-area .account-preferences legend {
   padding: 0;
   margin-block-end: 7px;
-  font: 500 clamp(1.2rem, 2vw, 1.55rem)/1.3 var(--font-serif);
+  font: 500 clamp(1.2rem, 2vw, 1.55rem)/1.3 var(--font-sans);
 }
 .account-area .account-preferences label {
   align-items: center;
@@ -535,7 +535,7 @@
 .account-area .lookup-policy h2 { margin-top: 10px; }
 .account-area .receipt-intro { max-width: none; margin: 0 0 var(--account-gap); text-align: start; }
 .account-area .receipt-intro h1 {
-  font: 500 clamp(2rem, 4vw, 3.3rem)/1.16 var(--font-serif);
+  font: 500 clamp(2rem, 4vw, 3.3rem)/1.16 var(--font-sans);
   letter-spacing: -.04em;
   overflow-wrap: anywhere;
 }

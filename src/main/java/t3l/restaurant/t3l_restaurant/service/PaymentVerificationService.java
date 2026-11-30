@@ -41,6 +41,10 @@ public class PaymentVerificationService {
 
   @Transactional(isolation = Isolation.READ_COMMITTED)
   public void process(Long intentId, Incoming incoming, boolean demo) {
+    process(intentId, incoming, demo, false);
+  }
+
+  private void process(Long intentId, Incoming incoming, boolean demo, boolean simulation) {
     if (incoming == null || incoming.id() == null || incoming.id().isBlank() || incoming.transactionAt() == null) return;
     Long reservationId = intents.findReservationId(intentId)
         .orElseThrow(() -> new BookingException(null, "Không tìm thấy yêu cầu thanh toán."));
@@ -49,7 +53,7 @@ public class PaymentVerificationService {
     reservations.lockById(reservationId);
     PaymentIntent intent = intents.lockById(intentId)
         .orElseThrow(() -> new BookingException(null, "Không tìm thấy yêu cầu thanh toán."));
-    if (!belongsToIntent(intent, incoming, demo) || alreadyRecorded(incoming.id())) return;
+    if (!belongsToIntent(intent, incoming, demo || simulation) || alreadyRecorded(incoming.id())) return;
 
     String reason = reviewReason(intent, incoming, demo);
     String transactionId = demo ? "DEMO-" + intentId + "-" + UUID.randomUUID() : incoming.id();
@@ -93,7 +97,7 @@ public class PaymentVerificationService {
     var now = now();
     var incoming = new Incoming("SIM-" + intent.getId(), "SIM-" + intent.getPaymentCode(), properties.bankAccount(),
         "in", intent.getAmount(), BigDecimal.ZERO, intent.getPaymentCode(), now);
-    process(intent.getId(), incoming, false);
+    process(intent.getId(), incoming, false, true);
     return intents.findByPaymentCode(paymentCode).orElseThrow();
   }
 

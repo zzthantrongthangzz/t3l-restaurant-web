@@ -1,4 +1,4 @@
--- Kịch bản giả định cho voucher, liên hệ, hồ sơ, yêu cầu đặt bàn và phân tích.
+-- Kịch bản giả định cho voucher, liên hệ, hồ sơ, lượt đặt đã xác nhận và phân tích.
 USE t3l_restaurant;
 SET NAMES utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 
@@ -12,12 +12,13 @@ seed: BEGIN
   DECLARE duration INT DEFAULT 120;
   DECLARE buyer_id BIGINT;
   DECLARE employee_id BIGINT;
+  DECLARE employee_username VARCHAR(80);
   DECLARE table_id_value BIGINT;
   DECLARE shrimp_id BIGINT;
   DECLARE drink_id BIGINT;
   DECLARE paid_reservation BIGINT;
   DECLARE waiting_reservation BIGINT;
-  DECLARE request_reservation BIGINT;
+  DECLARE confirmed_reservation BIGINT;
   DECLARE paid_order BIGINT;
   DECLARE closed_shift BIGINT;
   DECLARE bill_total DECIMAL(16,0);
@@ -34,7 +35,9 @@ seed: BEGIN
     LEAVE seed;
   END IF;
   SET buyer_id=(SELECT id FROM app_users WHERE username='local-sms:0900000014');
-  SET employee_id=(SELECT id FROM app_users WHERE username='tran.minh.binh');
+  SELECT id,username INTO employee_id,employee_username
+  FROM app_users WHERE role='STAFF' AND username IN ('23731211','tran.minh.binh')
+  ORDER BY (username='23731211') DESC LIMIT 1;
   SET table_id_value=(SELECT id FROM restaurant_tables WHERE code='Bàn 018');
   SET shrimp_id=(SELECT id FROM dishes WHERE name='Chạo tôm mía');
   SET drink_id=(SELECT id FROM dishes WHERE name='Coca-Cola');
@@ -70,7 +73,7 @@ seed: BEGIN
     AND discount_value=80000 AND minimum_total=700000 AND paid_at BETWEEN starts_at AND ends_at
     AND minimum_total <= (SELECT SUM(price * IF(id=shrimp_id,8,6)) FROM dishes WHERE id IN (shrimp_id,drink_id))),0);
   INSERT INTO dining_orders(reservation_id,status,opened_by,opened_at,finalized_at,voucher_code,voucher_discount)
-  VALUES (paid_reservation,'PAID','tran.minh.binh',paid_at - INTERVAL 80 MINUTE,paid_at,IF(discount>0,'BANBE80',NULL),discount);
+  VALUES (paid_reservation,'PAID',employee_username,paid_at - INTERVAL 80 MINUTE,paid_at,IF(discount>0,'BANBE80',NULL),discount);
   SET paid_order=LAST_INSERT_ID();
   INSERT INTO dining_order_items(order_id,dish_id,dish_name,unit_price,quantity)
   SELECT paid_order,id,name,price,IF(id=shrimp_id,8,6) FROM dishes WHERE id IN (shrimp_id,drink_id);
@@ -81,7 +84,7 @@ seed: BEGIN
   SELECT id,paid_order,paid_order,CONCAT('buyer:',buyer_id),code,discount_type,discount_value,minimum_total,maximum_discount,
     discount,'USED',paid_at - INTERVAL 20 MINUTE,paid_at,FALSE FROM vouchers WHERE code='BANBE80' AND discount>0;
   INSERT INTO dining_payments(order_id,shift_id,amount,payment_method,received_by,paid_at)
-  VALUES (paid_order,closed_shift,bill_total,'CASH','tran.minh.binh',paid_at);
+  VALUES (paid_order,closed_shift,bill_total,'CASH',employee_username,paid_at);
   INSERT INTO cash_sales(shift_id,dish_id,dish_name,quantity,unit_price,total_amount,payment_method,created_at)
   SELECT closed_shift,id,name,3,price,3*price,'CASH',paid_at - INTERVAL 35 MINUTE FROM dishes WHERE id=drink_id;
   SELECT total_amount INTO counter_total FROM cash_sales WHERE shift_id=closed_shift;
@@ -112,13 +115,9 @@ seed: BEGIN
       AND r.status IN ('PENDING_CONFIRMATION','CONFIRMED','CHECKED_IN','SEATED')
       AND TIMESTAMP(r.reservation_date,r.reservation_time)<future_start + INTERVAL duration MINUTE
       AND COALESCE(r.ends_at,TIMESTAMP(r.reservation_date,r.reservation_time)+INTERVAL duration MINUTE)>future_start);
-  SET request_reservation=(SELECT id FROM reservations WHERE code='T3L-25BA63EC91D847F2');
-  INSERT INTO reservation_change_requests(reservation_id,request_type,status,original_date,original_time,original_guests,
-    requested_date,requested_time,requested_guests,reason,created_at)
-  SELECT id,'CHANGE','PENDING',reservation_date,reservation_time,guest_count,reservation_date,'18:30:00',5,
-    'Thêm một người và dời giờ đến 30 phút.',local_now - INTERVAL 15 MINUTE FROM reservations WHERE id=request_reservation;
+  SET confirmed_reservation=(SELECT id FROM reservations WHERE code='T3L-25BA63EC91D847F2');
   INSERT INTO reservation_events(reservation_id,actor,description,created_at)
-  VALUES (paid_reservation,'tran.minh.binh','Đã thanh toán hóa đơn.',paid_at);
+  VALUES (paid_reservation,employee_username,'Đã thanh toán hóa đơn.',paid_at);
 
   SET waiting_reservation=(SELECT id FROM reservations WHERE code='T3L-9AF02ED64163CD76');
   CREATE TEMPORARY TABLE t3l_journeys (n INT PRIMARY KEY, sid VARCHAR(36), bid VARCHAR(36), flow VARCHAR(36),
@@ -129,12 +128,12 @@ seed: BEGIN
     CASE n
       WHEN 2 THEN paid_at - INTERVAL 1 DAY - INTERVAL 5 MINUTE
       WHEN 4 THEN COALESCE((SELECT created_at FROM reservations WHERE id=waiting_reservation) - INTERVAL 5 MINUTE,local_now - INTERVAL 1 DAY)
-      WHEN 6 THEN COALESCE((SELECT created_at FROM reservations WHERE id=request_reservation) - INTERVAL 5 MINUTE,local_now - INTERVAL 1 DAY)
+      WHEN 6 THEN COALESCE((SELECT created_at FROM reservations WHERE id=confirmed_reservation) - INTERVAL 5 MINUTE,local_now - INTERVAL 1 DAY)
       ELSE local_now - INTERVAL (15 + n*450) MINUTE
     END,
     IF(MOD(n,2)=0,'BUYER','GUEST'),CASE n
       WHEN 4 THEN COALESCE((SELECT customer_id FROM reservations WHERE id=waiting_reservation),buyer_id)
-      WHEN 6 THEN COALESCE((SELECT customer_id FROM reservations WHERE id=request_reservation),buyer_id)
+      WHEN 6 THEN COALESCE((SELECT customer_id FROM reservations WHERE id=confirmed_reservation),buyer_id)
       ELSE IF(MOD(n,2)=0,buyer_id,NULL) END
   FROM (SELECT 1 n UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5 UNION ALL SELECT 6
         UNION ALL SELECT 7 UNION ALL SELECT 8 UNION ALL SELECT 9 UNION ALL SELECT 10 UNION ALL SELECT 11 UNION ALL SELECT 12) steps;
@@ -159,11 +158,11 @@ seed: BEGIN
   ) s ON MOD(j.n,s.cadence)=0;
   INSERT INTO tracking_events(session_id,event_key,event_type,occurred_at,actor_kind,page_key,flow_key)
   SELECT sid,CONCAT('hanh-trinh:',n,':xep-ban'),'TABLE_SELECTED',start_at + INTERVAL 299 SECOND,kind,'booking',flow
-  FROM t3l_journeys WHERE n=2 OR (n=4 AND waiting_reservation IS NOT NULL) OR (n=6 AND request_reservation IS NOT NULL);
+  FROM t3l_journeys WHERE n=2 OR (n=4 AND waiting_reservation IS NOT NULL) OR (n=6 AND confirmed_reservation IS NOT NULL);
   INSERT INTO tracking_events(session_id,event_key,event_type,occurred_at,actor_kind,page_key,flow_key,reservation_id,requires_deposit)
   SELECT sid,CONCAT('hanh-trinh:',n,':gui'), 'BOOKING_SUBMITTED',start_at + INTERVAL 5 MINUTE,kind,'booking',flow,
-    CASE n WHEN 2 THEN paid_reservation WHEN 4 THEN waiting_reservation ELSE request_reservation END,n=4
-  FROM t3l_journeys WHERE n=2 OR (n=4 AND waiting_reservation IS NOT NULL) OR (n=6 AND request_reservation IS NOT NULL);
+    CASE n WHEN 2 THEN paid_reservation WHEN 4 THEN waiting_reservation ELSE confirmed_reservation END,n=4
+  FROM t3l_journeys WHERE n=2 OR (n=4 AND waiting_reservation IS NOT NULL) OR (n=6 AND confirmed_reservation IS NOT NULL);
   INSERT INTO tracking_events(session_id,event_key,event_type,occurred_at,actor_kind,page_key,flow_key,reservation_id)
   SELECT sid,CONCAT('hanh-trinh:',n,':coc'),'DEPOSIT_START',start_at + INTERVAL 325 SECOND,kind,'confirmation',flow,waiting_reservation
   FROM t3l_journeys WHERE n=4 AND waiting_reservation IS NOT NULL;

@@ -180,9 +180,14 @@ public class StaffWorkspaceService {
   }
 
   @Transactional(readOnly = true)
-  public long pendingBookingCount() {
-    return reservations.countByStatus(PENDING);
+  public PendingBookingCounts pendingBookingCounts() {
+    var now = LocalDateTime.now(schedule.getClock());
+    long confirmation = reservations.count((root, query, cb) -> pendingScope(root, cb, now, "pending-confirmation"));
+    long deposit = reservations.count((root, query, cb) -> pendingScope(root, cb, now, "pending-deposit"));
+    return new PendingBookingCounts(confirmation + deposit, confirmation, deposit);
   }
+
+  public record PendingBookingCounts(long count, long confirmation, long deposit) {}
 
   @Transactional(readOnly = true)
   public List<TableView> board(LocalDate date, LocalTime time, int guests, boolean shiftOpen) {
@@ -314,7 +319,9 @@ public class StaffWorkspaceService {
       List<Predicate> conditions = new ArrayList<>();
       if (date != null) conditions.add(cb.equal(root.get("reservationDate"), date));
       if (STATUSES.contains(status)) conditions.add(cb.equal(root.get("status"), status));
-      if (staffList) {
+      if (List.of("active-pending", "pending-confirmation", "pending-deposit").contains(scope)) {
+        conditions.add(pendingScope(root, cb, now, scope));
+      } else if (staffList) {
         var awaiting = root.get("status").in(SCHEDULED);
         var expired = expiredDeposit(root, cb, now);
         if ("upcoming".equals(scope)) {
@@ -330,8 +337,6 @@ public class StaffWorkspaceService {
           conditions.add(lateToday(root, cb, now));
         } else if ("backlog".equals(scope)) {
           conditions.add(backlog(root, cb, now.toLocalDate()));
-        } else if ("active-pending".equals(scope)) {
-          conditions.add(activePending(root, cb, now));
         } else if ("arrived".equals(scope)) {
           var today = now.toLocalDate();
           var checkedIn = root.<LocalDateTime>get("checkedInAt");
@@ -381,6 +386,17 @@ public class StaffWorkspaceService {
   private Predicate activePending(Root<Reservation> root, CriteriaBuilder cb, LocalDateTime now) {
     return cb.and(cb.equal(root.get("status"), PENDING), cb.greaterThanOrEqualTo(root.get("reservationDate"), now.toLocalDate()),
         cb.not(expiredDeposit(root, cb, now)));
+  }
+
+  private Predicate pendingScope(Root<Reservation> root, CriteriaBuilder cb, LocalDateTime now, String scope) {
+    var active = activePending(root, cb, now);
+    var onHold = cb.and(root.get("depositStatus").in("WAITING_PAYMENT", "TRANSFER_SUBMITTED", "PAYMENT_REVIEW_REQUIRED"),
+        cb.greaterThan(root.<BigDecimal>get("depositAmount"), root.<BigDecimal>get("depositPaid")));
+    return switch (scope) {
+      case "pending-confirmation" -> cb.and(active, cb.not(onHold));
+      case "pending-deposit" -> cb.and(active, onHold);
+      default -> active;
+    };
   }
 
   private Predicate expiredDeposit(Root<Reservation> root, CriteriaBuilder cb, LocalDateTime now) {
@@ -439,7 +455,7 @@ public class StaffWorkspaceService {
 
   private ReservationRow reservationRow(Reservation booking, boolean shiftOpen, LocalDateTime now,
       PaymentIntent intent, ReservationSchedule.Rules rules) {
-    var actions = actions(booking, now, shiftOpen, rules);
+    var actions = actions(booking, now, shiftOpen, rules, paymentIntents.usesDepositQr(booking, intent));
     boolean expired = paymentIntents.depositExpiredForRelease(booking, now);
     boolean reconciling = !expired && booking.hasExpiredDeposit(now);
     boolean review = intent != null && PaymentIntent.REVIEW_REQUIRED.equals(intent.getStatus());
@@ -467,6 +483,11 @@ public class StaffWorkspaceService {
   }
 
   private BookingActions actions(Reservation booking, LocalDateTime now, boolean shiftOpen, ReservationSchedule.Rules rules) {
+    return actions(booking, now, shiftOpen, rules, PENDING.equals(booking.getStatus()) && paymentIntents.usesDepositQr(booking));
+  }
+
+  private BookingActions actions(Reservation booking, LocalDateTime now, boolean shiftOpen, ReservationSchedule.Rules rules,
+      boolean requiresQr) {
     boolean pending = PENDING.equals(booking.getStatus());
     boolean confirmed = CONFIRMED.equals(booking.getStatus());
     boolean checkedIn = CHECKED_IN.equals(booking.getStatus());
@@ -475,8 +496,8 @@ public class StaffWorkspaceService {
     boolean serviceHours = !now.toLocalTime().isBefore(rules.opening()) && now.toLocalTime().isBefore(rules.closing());
     boolean insideNoShow = now.isBefore(booking.getStartsAt().plusMinutes(rules.noShow()));
     boolean confirm = pending && (future || insideNoShow);
-    boolean confirmEnabled = confirm && (!paymentIntents.usesQr() || !booking.isDepositOutstanding());
-    String confirmReason = paymentIntents.usesQr() && booking.isDepositOutstanding() ? "Chưa xác minh đủ tiền cọc."
+    boolean confirmEnabled = confirm && !requiresQr;
+    String confirmReason = requiresQr ? "Chưa xác minh đủ tiền cọc."
         : !confirm ? "Đã qua thời hạn xác nhận của lượt đặt này." : "";
     boolean receive = confirmed || checkedIn;
     boolean sameDay = booking.getReservationDate().equals(now.toLocalDate());

@@ -51,7 +51,7 @@
 }
 :root {
   --font-sans: "Be Vietnam Pro", Arial, sans-serif;
-  --font-serif: "Playfair Display", Georgia, "Times New Roman", serif;
+  --font-serif: "Playfair Display", var(--font-sans);
 }
 /* FAQ and sign-in reuse site.css; leave staff/admin typography unchanged. */
 body.customer-page,

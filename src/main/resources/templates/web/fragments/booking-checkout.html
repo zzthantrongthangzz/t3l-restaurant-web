@@ -10,7 +10,7 @@
           data-zone=${bookingZone},
           data-placeholder=@{/images/menu/dish-placeholder.svg},data-quote-url=@{/reservations/quote}">
       <input type="hidden" name="draft" th:if="${bookingDraft != null}" th:value="${bookingDraft}" />
-      <input th:if="${form.preferredKind != null}" type="hidden" name="expectedDeposit" th:value="${form.expectedDeposit}" />
+      <input type="hidden" name="expectedDeposit" th:value="${form.expectedDeposit}" />
       <th:block th:replace="~{web/fragments/preorder-picker :: formFields}"></th:block>
 
       <header class="booking-checkout-heading">
@@ -45,8 +45,6 @@
               <label>Số khách <input type="number" th:field="*{guests}" min="1" th:max="${T(t3l.restaurant.t3l_restaurant.entity.TableKind).MAX_CAPACITY}" required /></label>
             </div>
             <p class="checkout-muted" id="booking-time-hint">Nhà hàng sẽ tự sắp xếp bàn phù hợp với số khách và giờ đến.</p>
-            <p class="checkout-muted" th:if="${form.preferredKind != null}"
-               th:text="${form.preferredKind.label + (form.preferredArea == null or form.preferredArea == form.preferredKind.label ? '' : ' · ' + form.preferredArea)}"></p>
           </section>
           <div class="checkout-card checkout-contact">
             <h3>Thông tin liên hệ</h3>
@@ -141,6 +139,7 @@
             <div th:if="${bookingCustomer}" data-booking-voucher>
               <h3>Voucher</h3>
               <div th:replace="~{web/fragments/preorder-picker :: voucher(null)}"></div>
+              <button type="button" class="checkout-link" data-booking-remove-voucher hidden>Bỏ mã voucher</button>
             </div>
             <h3>Tổng tiền</h3>
             <dl class="checkout-totals" aria-live="polite">
@@ -151,6 +150,7 @@
               <div><dt>Dự kiến còn lại cho món</dt><dd data-booking-amount="balance">0 đ</dd></div>
             </dl>
             <p class="checkout-feedback" role="status" data-booking-quote-status></p>
+            <button type="button" class="checkout-link" data-booking-retry-quote hidden>Thử báo giá lại</button>
             <details class="checkout-policy">
               <summary>Chính sách hủy và hoàn cọc</summary>
               <p th:text="${depositRefundTerms}"></p>

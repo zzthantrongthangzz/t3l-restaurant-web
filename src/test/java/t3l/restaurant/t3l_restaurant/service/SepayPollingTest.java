@@ -45,7 +45,7 @@ class SepayPollingTest {
       var now = LocalDateTime.of(2032, 2, 13, 11, 0);
       var zone = ZoneId.of("Asia/Ho_Chi_Minh");
       when(schedule.getClock()).thenReturn(Clock.fixed(now.atZone(zone).toInstant(), zone));
-      when(properties.pollingConfigured()).thenReturn(true);
+      when(properties.paymentReady()).thenReturn(true);
       when(properties.apiToken()).thenReturn("test-token");
       when(properties.apiBaseUrl()).thenReturn("http://127.0.0.1:" + server.getAddress().getPort());
       var intent = new PaymentIntent("T3LQAREVIEW1", PaymentIntent.DEPOSIT, 3L, null,
@@ -53,12 +53,18 @@ class SepayPollingTest {
       ReflectionTestUtils.setField(intent, "id", 7L);
       when(intents.findPollableAfter(now.minusHours(24), 0L, PaymentIntent.AMOUNT_MISMATCH, PageRequest.of(0, 12)))
           .thenReturn(List.of(intent));
+      var settled = new PaymentIntent("T3LQAREVIEW1", PaymentIntent.DEPOSIT, 4L, null,
+          BigDecimal.valueOf(500000), now.minusMinutes(2), now.plusMinutes(1));
+      ReflectionTestUtils.setField(settled, "id", 8L);
+      settled.markReceived("settled", "settled", "012345", "T3LQAREVIEW1", now.minusMinutes(1), now, false);
+      when(intents.findSettledPollableAfter(now.minusHours(24), 0L, PageRequest.of(0, 2))).thenReturn(List.of(settled));
 
       new SepayPollingService(RestClient.builder(), intents, verification, properties, schedule).poll();
 
       var calls = inOrder(verification);
       calls.verify(verification).process(7L, transfer("first", 490000, now.minusSeconds(3)), false);
       calls.verify(verification).process(7L, transfer("second", 500000, now.minusSeconds(1)), false);
+      calls.verify(verification).process(8L, transfer("second", 500000, now.minusSeconds(1)), false);
     } finally {
       server.stop(0);
     }

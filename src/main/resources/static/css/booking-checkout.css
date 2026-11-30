@@ -20,9 +20,9 @@
 .booking-checkout [data-booking-flow]:not([data-booking-ready]) [data-booking-js] { display: none; }
 .booking-checkout [data-booking-flow]:not([data-booking-ready]) .checkout-step + .checkout-step { margin-top: 32px; }
 .booking-checkout :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.booking-checkout h1 { font: 500 clamp(2rem, 4.2vw, 3.75rem)/1.13 var(--font-serif); letter-spacing: -.035em; }
-.booking-checkout h2 { font: 500 clamp(1.65rem, 2.6vw, 2.35rem)/1.22 var(--font-serif); letter-spacing: -.02em; }
-.booking-checkout h3 { font: 500 1.3rem/1.25 var(--font-serif); }
+.booking-checkout h1 { font: 500 clamp(2rem, 4.2vw, 3.75rem)/1.13 var(--font-sans); letter-spacing: -.035em; }
+.booking-checkout h2 { font: 500 clamp(1.65rem, 2.6vw, 2.35rem)/1.22 var(--font-sans); letter-spacing: -.02em; }
+.booking-checkout h3 { font: 500 1.3rem/1.25 var(--font-sans); }
 .booking-checkout h2:focus { outline: none; }
 .booking-checkout .checkout-muted { color: var(--text-muted); font-size: .875rem; }
 
@@ -50,6 +50,7 @@
 }
 
 .booking-checkout .checkout-link:hover { text-decoration: underline; text-underline-offset: 4px; }
+.booking-checkout .checkout-link[hidden] { display: none; }
 .checkout-progress { margin-bottom: clamp(23px, 4vw, 38px); }
 .checkout-progress ol {
   display: grid;
@@ -241,7 +242,7 @@
 .booking-checkout .preorder-product-info { min-width: 0; overflow-wrap: anywhere; }
 .booking-checkout .preorder-product-info h3 {
   margin: 2px 0 4px;
-  font: 500 clamp(1rem, 1.4vw, 1.18rem)/1.25 var(--font-serif);
+  font: 500 clamp(1rem, 1.4vw, 1.18rem)/1.25 var(--font-sans);
 }
 .booking-checkout .preorder-product-info small { color: var(--text-muted); font-size: .78rem; }
 .booking-checkout .preorder-stepper {

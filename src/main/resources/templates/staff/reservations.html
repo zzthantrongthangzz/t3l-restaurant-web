@@ -19,7 +19,8 @@
           <nav class="staff-reservation-quick" aria-label="Lọc nhanh lượt đặt">
             <a th:href="@{/staff/reservations(date=${today},q=${q})}" th:attr="aria-current=${quick == 'today' ? 'true' : null}">Hôm nay</a>
             <a th:href="@{/staff/reservations(scope='upcoming',q=${q})}" th:attr="aria-current=${quick == 'upcoming' ? 'true' : null}">Sắp tới</a>
-            <a th:href="@{/staff/reservations(status='PENDING_CONFIRMATION',q=${q})}" th:attr="aria-current=${quick == 'pending' ? 'true' : null}">Chờ xác nhận</a>
+            <a th:href="@{/staff/reservations(scope='pending-confirmation',q=${q})}" th:attr="aria-current=${quick == 'pending-confirmation' ? 'true' : null}">Chờ xác nhận</a>
+            <a th:href="@{/staff/reservations(scope='pending-deposit',q=${q})}" th:attr="aria-current=${quick == 'pending-deposit' ? 'true' : null}">Chờ cọc / đối soát</a>
             <a th:href="@{/staff/reservations(scope='attention',q=${q})}" th:attr="aria-current=${quick == 'attention' ? 'true' : null}">Cần xử lý</a>
             <a th:href="@{/staff/reservations(q=${q})}" th:attr="aria-current=${quick == 'all' ? 'true' : null}">Tất cả</a>
           </nav>
@@ -28,7 +29,7 @@
         </div>
         <form class="staff-filters" th:classappend="${staffList ? 'staff-reservation-filters' : ''}"
               th:action="@{${opsBase + '/reservations'}}" method="get">
-          <input type="hidden" name="scope" th:if="${staffList and !#strings.isEmpty(scope)}" th:value="${scope}" />
+          <input type="hidden" name="scope" th:if="${!#strings.isEmpty(scope)}" th:value="${scope}" />
           <label class="staff-field">Ngày đến <input type="date" name="date" th:value="${date}" /></label>
           <label class="staff-field">Trạng thái <select name="status"><option value="">Tất cả</option>
             <option th:each="option : ${statuses}" th:value="${option.key}" th:text="${option.value}" th:selected="${option.key == status}"></option>
@@ -47,7 +48,7 @@
           <p class="staff-muted" th:if="${staffList and scope == 'attention'}">Lượt quá hạn, cọc cần đối soát hoặc hoàn, và yêu cầu chờ duyệt.</p>
           <p class="staff-muted" th:if="${scope == 'late'}">Lượt hôm nay đã qua giờ đặt và chưa ghi nhận khách đến.</p>
           <p class="staff-muted" th:if="${scope == 'backlog'}">Lượt đặt từ ngày trước còn chờ xử lý.</p>
-          <p class="staff-muted" th:if="${scope == 'active-pending'}">Lượt đặt từ hôm nay còn chờ xác nhận.</p>
+          <p class="staff-muted" th:if="${scope == 'active-pending'}">Lượt đặt còn hiệu lực, đang chờ xác nhận hoặc tiền cọc.</p>
           <p class="staff-muted" th:if="${scope == 'arrived'}">Lượt đã ghi nhận khách đến hôm nay.</p>
         </div>
         <p class="staff-empty" th:if="${results.empty}">Không có lượt đặt phù hợp.</p>

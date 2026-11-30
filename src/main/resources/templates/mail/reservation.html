@@ -5,17 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title th:text="${heading + ' | T3L Restaurant'}">T3L Restaurant</title>
 </head>
-<body style="margin:0;padding:0;background:#f3ece3;color:#2d241b;font-family:Arial,Helvetica,sans-serif;">
+<body style="margin:0;padding:0;background:#f3ece3;color:#2d241b;font-family:'Be Vietnam Pro',Arial,Helvetica,sans-serif;">
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f3ece3;">
     <tr><td align="center" style="padding:28px 12px;">
       <table role="presentation" width="100%" cellspacing="0" cellpadding="0"
              style="width:100%;max-width:620px;border:1px solid #decdb8;background:#fffdfa;">
         <tr><td style="background:#171411;padding:23px 28px;border-bottom:3px solid #b8905f;">
-          <span style="color:#fff8ed;font:28px Georgia,serif;">T3L<span style="color:#d4ad7b;">.</span></span>
+          <span style="color:#fff8ed;font-size:28px;">T3L<span style="color:#d4ad7b;">.</span></span>
           <span style="color:#e7d1b6;letter-spacing:2px;font-size:12px;">&nbsp; RESTAURANT</span>
         </td></tr>
         <tr><td style="padding:30px 28px;">
-          <h1 style="margin:0 0 15px;color:#302318;font:normal 29px/1.24 Georgia,serif;" th:text="${heading}"></h1>
+          <h1 style="margin:0 0 15px;color:#302318;font-size:29px;font-weight:normal;line-height:1.24;" th:text="${heading}"></h1>
           <p style="margin:0 0 9px;font-size:16px;line-height:1.6;">Chào <strong th:text="${email.guestName}"></strong>,</p>
           <p style="margin:0 0 21px;font-size:16px;line-height:1.6;" th:text="${summary}"></p>
           <table width="100%" cellspacing="0" cellpadding="0" aria-label="Thông tin đặt bàn"

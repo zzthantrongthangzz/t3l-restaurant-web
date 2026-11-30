@@ -1,7 +1,7 @@
 .table-plan-page { color: var(--text); background: var(--page); }
 .table-plan-main { padding-block: clamp(30px,5vw,64px); }
 .table-plan-heading { display:flex; flex-wrap:wrap; align-items:end; justify-content:space-between; gap:20px; margin-bottom:24px; }
-.table-plan-heading h1 { margin:0; color:var(--text); font:600 clamp(1.8rem,3vw,2.6rem)/1.2 var(--font-serif); }
+.table-plan-heading h1 { margin:0; color:var(--text); font:600 clamp(1.8rem,3vw,2.6rem)/1.2 var(--font-sans); }
 .table-plan-heading p:not(.home-eyebrow) { margin:8px 0 0; color:var(--text-muted); }
 .table-plan-date { display:flex; flex-wrap:wrap; align-items:end; gap:9px; }
 .table-plan-date label { display:grid; gap:5px; color:var(--text-muted); font-size:var(--text-label); font-weight:600; }
@@ -30,7 +30,7 @@
 .plan-table-inactive { color:var(--text-muted); font-weight:600; }.table-plan-privacy { margin-top:16px; color:var(--text-muted); font-size:.9rem; }
 .plan-booking-dialog { width:min(600px,calc(100% - 28px)); max-height:min(90dvh,820px); padding:22px; border:1px solid var(--border); border-radius:14px; color:var(--text); background:var(--surface); box-shadow:0 24px 80px color-mix(in srgb, var(--shadow-ink) 25%, transparent); }
 .plan-booking-dialog::backdrop { background:var(--backdrop); backdrop-filter:blur(2px); }.plan-dialog-heading { display:flex; align-items:start; justify-content:space-between; gap:12px; }
-.plan-dialog-heading h2 { margin:0; font:600 1.6rem/1.2 var(--font-serif); }.plan-dialog-close { display:grid; place-items:center; width:38px; height:38px; border-radius:50%; background:var(--surface-muted); color:var(--text); font-size:1.5rem; }
+.plan-dialog-heading h2 { margin:0; font:600 1.6rem/1.2 var(--font-sans); }.plan-dialog-close { display:grid; place-items:center; width:38px; height:38px; border-radius:50%; background:var(--surface-muted); color:var(--text); font-size:1.5rem; }
 .plan-dialog-close,.plan-booking-actions button { border:0; cursor:pointer; }
 .plan-booking-actions { display:flex; flex-wrap:wrap; justify-content:space-between; gap:10px; margin-top:12px; }
 .plan-booking-actions button { padding:2px 0; background:transparent; }

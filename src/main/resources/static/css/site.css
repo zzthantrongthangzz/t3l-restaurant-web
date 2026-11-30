@@ -131,10 +131,7 @@ a:active {
 }
 .hero h1,
 .inner-page h1 {
-  font:
-    600 35px/1.18 "Playfair Display",
-    Georgia,
-    serif;
+  font: 600 35px/1.18 var(--font-sans);
   margin: 0 0 14px;
   letter-spacing: -0.55px;
 }
@@ -206,10 +203,7 @@ a:active {
   left: 12px;
   bottom: 10px;
   transform: rotate(-8deg);
-  font:
-    600 16px/1.3 "Playfair Display",
-    Georgia,
-    serif;
+  font: 600 16px/1.3 var(--font-serif);
   color: var(--text-muted);
 }
 .section {
@@ -224,10 +218,7 @@ a:active {
   margin-bottom: 17px;
 }
 .section-heading h2 {
-  font:
-    600 24px/1.2 "Playfair Display",
-    Georgia,
-    serif;
+  font: 600 24px/1.2 var(--font-sans);
   margin: 0;
 }
 .section-heading .eyebrow {
@@ -532,10 +523,7 @@ a:active {
   margin: 0 auto 17px;
 }
 .confirmation h1 {
-  font:
-    600 29px "Playfair Display",
-    Georgia,
-    serif;
+  font: 600 29px var(--font-sans);
   margin: 4px 0 8px;
 }
 .confirmation > p {
@@ -985,7 +973,7 @@ html[data-js] .faq-page .faq-search {
 }
 .reservation-heading h1 {
   margin: 0 0 8px;
-  font: 600 34px/1.2 "Playfair Display", Georgia, serif;
+  font: 600 34px/1.2 var(--font-sans);
 }
 .reservation-heading .lead {
   margin: 0;
@@ -1200,7 +1188,7 @@ html[data-js] .faq-page .faq-search {
 }
 .reservation-dialog-heading h2 {
   margin: 0;
-  font: 600 25px/1.25 "Playfair Display", Georgia, serif;
+  font: 600 25px/1.25 var(--font-sans);
 }
 .reservation-dialog-heading .eyebrow {
   margin-bottom: 7px;

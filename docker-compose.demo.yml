@@ -1,0 +1,36 @@
+name: t3l-demo
+
+services:
+  mysql:
+    extends:
+      file: docker-compose.yml
+      service: mysql
+    container_name: t3l-restaurant-demo-mysql
+    environment:
+      MYSQL_DATABASE: t3l_restaurant
+    ports: !override
+      - "127.0.0.1:3308:3306"
+    volumes:
+      - ./database/mysql/22a_demo_accounts.sql:/docker-entrypoint-initdb.d/22a_demo_accounts.sql:ro
+
+  mongodb:
+    extends:
+      file: docker-compose.yml
+      service: mongodb
+    container_name: t3l-restaurant-demo-mongodb
+    ports: !override
+      - "127.0.0.1:27020:27017"
+
+  mongodb-vector:
+    extends:
+      file: docker-compose.yml
+      service: mongodb-vector
+    ports: !override
+      - "127.0.0.1:27021:27017"
+
+volumes:
+  t3l_mysql_data:
+  t3l_mongo_data:
+  t3l_vector_data:
+  t3l_vector_config:
+  t3l_vector_search:

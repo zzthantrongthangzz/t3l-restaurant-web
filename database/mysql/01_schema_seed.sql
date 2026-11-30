@@ -87,7 +87,7 @@ CREATE TABLE IF NOT EXISTS cash_sales (
 INSERT INTO restaurant_tables(code, table_type, capacity, active)
 VALUES
   ('VIP-01','Phòng VIP',8,TRUE),('VIP-02','Phòng VIP',8,TRUE),
-  ('VIP-03','Phòng VIP',6,TRUE),('VIP-04','Phòng VIP',6,TRUE),
+  ('VIP-03','Phòng VIP',8,TRUE),('VIP-04','Phòng VIP',8,TRUE),
   ('Bàn 005','Bàn nhỏ',2,TRUE),('Bàn 006','Bàn nhỏ',2,TRUE),
   ('Bàn 007','Bàn nhỏ',2,TRUE),('Bàn 008','Bàn nhỏ',4,TRUE),
   ('Bàn 009','Bàn nhỏ',4,TRUE),('Bàn 010','Bàn nhỏ',4,TRUE),

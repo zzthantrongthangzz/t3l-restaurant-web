@@ -29,7 +29,7 @@
 .about-principles { margin-top: 27px; }
 .about-principles article { display: flex; gap: 18px; padding-block: 22px; border-top: 1px solid var(--border); }
 .about-principles article > span { color: var(--accent-text); font-size: var(--text-caption); padding-top: 5px; }
-.about-principles h3 { font: 400 22px/1.5 var(--home-serif); }
+.about-principles h3 { font: 400 22px/1.5 var(--font-sans); }
 .about-principles p { color: var(--text-muted); font-size: var(--text-body); margin-top: 9px; }
 .about-philosophy .home-text-link { color: var(--accent-text); border-color: var(--border); }
 .about-gallery-intro { color: var(--home-muted); font-size: var(--text-body); line-height: 1.9; }
@@ -39,14 +39,14 @@
 .about-gallery-grid a { display: block; overflow: hidden; }
 .about-gallery-grid img { aspect-ratio: 3 / 4; height: auto; transition: transform .65s; }
 .about-gallery-grid a:hover img { transform: scale(1.035); }
-.about-gallery-grid figcaption { font: 400 20px/1.5 var(--home-serif); padding-top: 21px; }
+.about-gallery-grid figcaption { font: 400 20px/1.5 var(--font-sans); padding-top: 21px; }
 .about-gallery-grid figcaption span { display: block; font: var(--text-caption)/1.7 var(--font-sans); letter-spacing: 1.5px; color: var(--home-bronze); margin-bottom: 7px; }
 .about-invitation { position: relative; padding-block: 85px; border-block: 1px solid var(--home-line); background: radial-gradient(ellipse at 50% 100%, var(--accent-wash), var(--surface) 75%); text-align: center; }
 .about-invitation h2 { margin-top: 20px; font-size: clamp(36px, 4vw, 54px); }
 .about-invitation p:not(.home-eyebrow) { color: var(--home-muted); font-size: var(--text-body); margin-top: 24px; }
 .about-invitation .home-container > div { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 30px; margin-top: 32px; }
 .contact-intro { padding-block: 165px 65px; display: flex; align-items: flex-end; justify-content: space-between; gap: 35px; }
-.contact-intro h1 { font: 400 clamp(38px, 4vw, 59px)/1.3 var(--home-serif); margin-top: 24px; letter-spacing: -1px; }
+.contact-intro h1 { font: 400 clamp(38px, 4vw, 59px)/1.3 var(--font-sans); margin-top: 24px; letter-spacing: -1px; }
 .contact-intro h1 em { color: var(--home-bronze); }
 .contact-intro > p { font-size: var(--text-body); color: var(--home-muted); padding-bottom: 8px; }
 .contact-main-grid { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.3fr); gap: 10%; align-items: start; }

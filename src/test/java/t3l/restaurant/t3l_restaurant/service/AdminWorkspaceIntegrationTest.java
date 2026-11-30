@@ -344,8 +344,8 @@ class AdminWorkspaceIntegrationTest {
   }
 
   @Test
-  void enforcesCanonicalTableCapacityAndAcceptsThirtyGuestsInVip() throws Exception {
-    for (var kind : java.util.Map.of("SMALL", 4, "MEDIUM", 8, "LARGE", 15, "VIP", 30).entrySet()) {
+  void enforcesCanonicalTableCapacityAndAcceptsEightGuestsInVip() throws Exception {
+    for (var kind : java.util.Map.of("SMALL", 4, "MEDIUM", 8, "LARGE", 15, "VIP", 8).entrySet()) {
       admin(post("/admin/inventory").param("code", "QA-" + kind.getKey()).param("classification", kind.getKey())
           .param("capacity", "10").param("active", "true")).andExpect(redirectedUrl("/admin/inventory"));
       assertEquals(kind.getValue(), jdbc.queryForObject("select capacity from restaurant_tables where code=?", Integer.class,
@@ -354,16 +354,21 @@ class AdminWorkspaceIntegrationTest {
     admin(get("/admin/inventory").param("kind", "LARGE")).andExpect(status().isOk())
         .andExpect(content().string(containsString("QA-LARGE"))).andExpect(content().string(not(containsString("QA-VIP"))));
     String date = schedule.today().plusDays(2).toString();
-    mvc.perform(get("/reservations/new").param("date", date).param("guests", "30"))
+    mvc.perform(get("/reservations/new").param("date", date).param("guests", "8"))
         .andExpect(status().isOk()).andExpect(content().string(containsString("max=\"30\"")));
     mvc.perform(post("/reservations/quote").with(csrf()).param("date", date).param("time", "18:00").param("guests", "15"))
         .andExpect(status().isOk()).andExpect(jsonPath("$.deposit").value("300000"));
-    mvc.perform(post("/reservations/quote").with(csrf()).param("date", date).param("time", "18:00").param("guests", "30"))
+    jdbc.update("update restaurant_tables set active=false where code in ('QA-LARGE','QA-MEDIUM')");
+    mvc.perform(post("/reservations/quote").with(csrf()).param("date", date).param("time", "18:00").param("guests", "8"))
         .andExpect(status().isOk()).andExpect(jsonPath("$.deposit").value("500000"));
-    mvc.perform(post("/reservations").with(csrf()).param("date", date).param("time", "18:00").param("guests", "30")
+    mvc.perform(post("/reservations").with(csrf()).param("date", date).param("time", "18:00").param("guests", "8")
         .param("guestName", "Khách đặt phòng VIP").param("guestPhone", "0900123456").param("consentAccepted", "true"))
         .andExpect(redirectedUrlPattern("/reservations/confirmation?code=*"));
     assertEquals("QA-VIP", jdbc.queryForObject("select t.code from reservations r join restaurant_tables t on t.id=r.table_id", String.class));
+    assertEquals(500000, jdbc.queryForObject("select deposit_amount from reservations", Integer.class));
+    mvc.perform(post("/reservations").with(csrf()).param("date", date).param("time", "18:00").param("guests", "9")
+        .param("guestName", "Khách đặt phòng VIP").param("guestPhone", "0900123456").param("consentAccepted", "true"))
+        .andExpect(model().attributeHasFieldErrors("form", "guests"));
     mvc.perform(post("/reservations").with(csrf()).param("date", date).param("time", "18:00").param("guests", "31")
         .param("guestName", "Khách đặt phòng VIP").param("guestPhone", "0900123456").param("consentAccepted", "true"))
         .andExpect(model().attributeHasFieldErrors("form", "guests"));

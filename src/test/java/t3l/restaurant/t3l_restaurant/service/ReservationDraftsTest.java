@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpSession;
 import t3l.restaurant.t3l_restaurant.dto.ReservationForm;
+import t3l.restaurant.t3l_restaurant.entity.TableKind;
 
 class ReservationDraftsTest {
   @Test
@@ -13,9 +14,14 @@ class ReservationDraftsTest {
     var session = new MockHttpSession();
     var form = new ReservationForm();
     form.setNote("Private draft");
+    form.setPreferredKind(TableKind.VIP);
+    form.setPreferredArea("Phòng VIP");
     String draft = drafts.save(session, form, null, null);
 
-    assertEquals("Private draft", drafts.read(session, draft, 1L).getNote());
+    var resumed = drafts.read(session, draft, 1L);
+    assertEquals("Private draft", resumed.getNote());
+    assertNull(resumed.getPreferredKind());
+    assertNull(resumed.getPreferredArea());
     assertNull(drafts.read(session, draft, 2L));
     assertNull(drafts.read(session, draft, null));
     assertNull(drafts.read(new MockHttpSession(), draft, 1L));

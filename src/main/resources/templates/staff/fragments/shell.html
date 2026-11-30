@@ -39,7 +39,7 @@
         </div>
         <div class="staff-topbar-actions">
           <a class="staff-icon-button staff-notifications" data-pending-bookings data-staff-notification
-              th:href="@{/staff/reservations(status='PENDING_CONFIRMATION')}"
+              th:href="@{/staff/reservations(scope='active-pending')}"
               th:attr="data-endpoint=@{/staff/notifications/pending-bookings}"
               aria-label="Thông báo đặt bàn" title="Thông báo đặt bàn">
             <svg th:replace="~{staff/fragments/shell :: icon('bell')}"></svg>
@@ -81,6 +81,13 @@
         </div>
       </aside>
       <div class="staff-sidebar-backdrop" data-staff-sidebar-backdrop aria-hidden="true"></div>
+      <a class="staff-pending-float" data-pending-bookings hidden
+          th:href="@{/staff/reservations(scope='active-pending')}"
+          th:attr="data-endpoint=@{/staff/notifications/pending-bookings}"
+          aria-label="Mở các yêu cầu đặt bàn đang chờ">
+        <strong data-pending-count>0</strong>
+        <span>Yêu cầu đặt bàn đang chờ<small data-pending-breakdown></small></span>
+      </a>
     </header>
     <a class="staff-sidebar-link" th:fragment="navItem(target,label,active,iconId)" th:href="${target}"
         th:title="${label}" th:attr="aria-current=${active ? 'page' : null}">
