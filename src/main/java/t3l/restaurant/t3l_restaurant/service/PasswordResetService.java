@@ -137,26 +137,44 @@ public class PasswordResetService {
     }
     Flow previous = flow(session);
     PendingCode old = previous == null ? null : previous.challenge();
+    Recipient recipient;
+    try {
+      recipient = requireRecipient(phone);
+    } catch (ResetException exception) {
+      if (old != null) old.challenge.cancel();
+      session.removeAttribute(KEY);
+      throw exception;
+    }
     var issued = otp.issue(old == null ? null : old.challenge, now);
     var pending = new PendingCode(issued.challenge());
     session.setAttribute(KEY, new Flow(phone, target, pending, null));
-    // Account lookup and SMTP stay off the HTTP path for every phone number.
-    otp.schedule(() -> deliver(phone, pending, issued));
+    otp.schedule(() -> deliver(phone, recipient, pending, issued));
   }
 
-  private void deliver(String phone, PendingCode pending, EmailOtpService.Issued issued) {
-    if (otp.configured() && pending.challenge.active(clock.instant())) {
-      var recipient = recipientFor(phone);
-      if (recipient != null) {
-        pending.recipient = recipient;
-        otp.send(issued, recipient.email(), "đặt lại mật khẩu", clock.instant());
-      }
+  private void deliver(String phone, Recipient recipient, PendingCode pending, EmailOtpService.Issued issued) {
+    if (pending.challenge.active(clock.instant()) && recipient.equals(recipientFor(phone))) {
+      pending.recipient = recipient;
+      otp.send(issued, recipient.email(), "đặt lại mật khẩu", clock.instant());
     }
   }
 
+  private Recipient requireRecipient(String phone) {
+    var account = phones.findPasswordAccount(phone).orElseThrow(() -> new ResetException(
+        phones.findPhoneMatches(phone).isEmpty() ? "Số điện thoại chưa đăng ký"
+            : "Tài khoản này chưa hỗ trợ đặt lại mật khẩu qua email."));
+    if (!eligible(account)) throw new ResetException("Tài khoản này chưa hỗ trợ đặt lại mật khẩu qua email.");
+    var recipient = verifiedRecipient(account);
+    if (recipient == null) throw new ResetException("Tài khoản chưa có email đã xác minh.");
+    if (!otp.configured()) throw new ResetException("Hiện chưa thể gửi mã qua email. Vui lòng thử lại sau.");
+    return recipient;
+  }
+
   private Recipient recipientFor(String phone) {
-    var account = phones.findPasswordAccount(phone).filter(PasswordResetService::eligible).orElse(null);
-    if (account == null) return null;
+    return phones.findPasswordAccount(phone).filter(PasswordResetService::eligible)
+        .map(this::verifiedRecipient).orElse(null);
+  }
+
+  private Recipient verifiedRecipient(UserAccount account) {
     String email = account.getEmailVerifiedAt() != null ? ReservationEmailQueue.mailbox(account.getEmail())
         : profiles.findById(account.getId()).filter(profile -> profile.getGoogleSubject() != null)
             .map(profile -> ReservationEmailQueue.mailbox(profile.getGoogleEmail())).orElse(null);

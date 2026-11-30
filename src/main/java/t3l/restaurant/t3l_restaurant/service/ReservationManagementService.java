@@ -7,6 +7,7 @@ import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import t3l.restaurant.t3l_restaurant.dto.*;
@@ -53,12 +54,12 @@ public class ReservationManagementService {
   }
 
   @Transactional(readOnly = true)
-  public Reservation lookupByCodeAndPhone(ReservationLookupForm form) {
+  public List<Reservation> lookupByPhone(ReservationLookupForm form, UserAccount customer) {
     validate(form);
-    return reservations.findByCode(form.getCode())
-        .filter(booking -> booking.getCustomerId() == null
-            && canonicalPhone(form.getPhone()).equals(canonicalPhone(booking.getGuestPhone())))
-        .orElse(null);
+    String phone = canonicalPhone(form.getPhone());
+    String alternate = phone.length() == 10 && phone.startsWith("0") ? "84" + phone.substring(1) : phone;
+    Long customerId = customer == null ? null : customer.getId();
+    return reservations.findForPhoneLookup(phone, alternate, customerId, PageRequest.of(0, 20));
   }
 
   @Transactional(readOnly = true)

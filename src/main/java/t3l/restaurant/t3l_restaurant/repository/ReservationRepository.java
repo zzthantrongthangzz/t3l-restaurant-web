@@ -23,6 +23,15 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long>,
   @EntityGraph(attributePaths = {"table"})
   java.util.Optional<Reservation> findByCode(String code);
 
+  @Query("""
+      select r from Reservation r
+      where (r.customerId is null or r.customerId = :customerId)
+        and function('regexp_replace', r.guestPhone, '[^0-9]', '') in (:phone, :alternate)
+      order by r.reservationDate desc, r.reservationTime desc, r.id desc
+      """)
+  List<Reservation> findForPhoneLookup(@Param("phone") String phone, @Param("alternate") String alternate,
+      @Param("customerId") Long customerId, Pageable page);
+
   List<Reservation> findByCustomerIdOrderByReservationDateAscReservationTimeAscIdAsc(Long customerId);
 
   @Query("select r.id from Reservation r where r.code = :code")

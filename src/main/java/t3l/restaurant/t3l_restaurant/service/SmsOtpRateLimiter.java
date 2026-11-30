@@ -34,6 +34,13 @@ public class SmsOtpRateLimiter {
   }
 
   @Transactional
+  public void reserveReservationLookup(String address, Instant now) {
+    Duration window = Duration.ofMinutes(15);
+    take("reservation-lookup:global", 500, window, Duration.ZERO, now);
+    take("reservation-lookup:ip:" + address, 30, window, Duration.ZERO, now);
+  }
+
+  @Transactional
   public void reservePasswordReset(String phone, String address, Instant now) {
     take("password-reset:global", 120, Duration.ofHours(1), Duration.ZERO, now);
     take("password-reset:ip:" + address, 12, Duration.ofHours(1), Duration.ZERO, now);

@@ -6,6 +6,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import java.time.*;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.regex.Pattern;
@@ -33,6 +34,7 @@ class ReservationLookupIntegrationTest {
   @Autowired ReservationChangeRequestRepository requests;
   @Autowired RestaurantTableRepository tables;
   @Autowired ReservationSchedule schedule;
+  @Autowired ReservationConfirmationAccess confirmationAccess;
   @Autowired TransactionTemplate transaction;
   @Autowired MockMvc mvc;
   private final Queue<Long> ids = new ConcurrentLinkedQueue<>();
@@ -51,9 +53,13 @@ class ReservationLookupIntegrationTest {
     ids.clear();
   }
   private Reservation book(LocalTime time) {
+    return book(time, "0901234567");
+  }
+
+  private Reservation book(LocalTime time, String phone) {
     var form = new ReservationForm();
     form.setDate(date); form.setTime(time); form.setGuests(2); form.setPreferredArea("");
-    form.setGuestName("Lookup integration guest"); form.setGuestPhone("0901234567"); form.setConsentAccepted(true);
+    form.setGuestName("Lookup integration guest"); form.setGuestPhone(phone); form.setConsentAccepted(true);
     var booking = bookings.create(form); ids.add(booking.getId()); return booking;
   }
   private ReservationUpdateForm change() {
@@ -79,22 +85,31 @@ class ReservationLookupIntegrationTest {
     assertTrue(match.find()); return match.group(1);
   }
   private void verify(MockHttpSession session, String code) throws Exception {
+    confirmationAccess.grant(session, code);
     mvc.perform(post("/reservations/lookup").session(session).param("_csrf", csrf(session))
-            .param("code", code.toLowerCase(Locale.ROOT)).param("phone", "+84 901 234 567"))
-        .andExpect(redirectedUrl("/reservations/lookup?code=" + code));
+            .param("phone", "+84 901 234 567"))
+        .andExpect(status().isOk()).andExpect(content().string(containsString("code=" + code)));
   }
-  @Test void lookupRequiresCodeAndPhoneAndKeepsDetailSessionScoped() throws Exception {
+  @Test void lookupByPhoneShowsAllMatchesAndKeepsDetailsSessionScoped() throws Exception {
     var booking = book(LocalTime.of(18, 0)); var session = new MockHttpSession();
+    var other = book(LocalTime.of(20, 0), "+84 901 234 567");
     mvc.perform(get("/reservations/lookup").param("code", booking.getCode()).session(session))
-        .andExpect(status().isOk()).andExpect(model().attributeDoesNotExist("reservation"));
-    mvc.perform(post("/reservations/lookup").session(session).param("_csrf", csrf(session))
-            .param("code", booking.getCode()).param("phone", "0900000000"))
         .andExpect(status().isOk()).andExpect(model().attributeDoesNotExist("reservation"))
+        .andExpect(content().string(org.hamcrest.Matchers.not(containsString("name=\"code\""))));
+    mvc.perform(post("/reservations/lookup").session(session).param("_csrf", csrf(session))
+            .param("phone", "0900000000"))
+        .andExpect(status().isOk()).andExpect(model().attributeDoesNotExist("lookupResults"))
         .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString(booking.getGuestName()))));
     mvc.perform(post("/reservations/lookup").session(session).param("_csrf", csrf(session))
-            .param("phone", booking.getGuestPhone()))
-        .andExpect(status().isOk()).andExpect(model().attributeHasFieldErrors("lookupForm", "code"));
-    var other = book(LocalTime.of(20, 0));
+            .param("phone", "invalid"))
+        .andExpect(status().isOk()).andExpect(model().attributeHasFieldErrors("lookupForm", "phone"));
+    mvc.perform(post("/reservations/lookup").session(session).param("_csrf", csrf(session))
+            .param("phone", "0901 234 567"))
+        .andExpect(status().isOk()).andExpect(model().attribute("lookupResults", org.hamcrest.Matchers.hasSize(2)))
+        .andExpect(content().string(containsString("Kết quả tra cứu")))
+        .andExpect(content().string(org.hamcrest.Matchers.not(containsString(booking.getGuestName()))))
+        .andExpect(content().string(org.hamcrest.Matchers.not(containsString(booking.getCode()))))
+        .andExpect(content().string(org.hamcrest.Matchers.not(containsString(other.getCode()))));
     verify(session, booking.getCode());
     mvc.perform(get("/reservations/lookup").param("code", other.getCode()).session(session))
         .andExpect(model().attributeDoesNotExist("reservation"));
@@ -183,7 +198,7 @@ class ReservationLookupIntegrationTest {
   }
   @Test void expiredRequestCannotBeApprovedButCanBeRejected() {
     var table = tables.findByActiveTrueOrderByCodeAsc().get(0);
-    var start = LocalDateTime.now(schedule.getClock()).plusMinutes(60);
+    var start = LocalDateTime.now(schedule.getClock()).truncatedTo(ChronoUnit.MINUTES).plusMinutes(60);
     var booking = new Reservation("QA-" + UUID.randomUUID().toString().substring(0, 16), "Late review fixture",
         "0901234567", null, table, start.toLocalDate(), start.toLocalTime(), 2, null, true);
     booking.setBookingDetails(start.plusHours(2), null);

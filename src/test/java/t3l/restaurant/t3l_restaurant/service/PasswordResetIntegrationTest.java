@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.net.URI;
 import java.time.Instant;
+import java.util.Map;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -44,6 +45,7 @@ import t3l.restaurant.t3l_restaurant.service.PasswordResetService.Step;
 @AutoConfigureMockMvc
 class PasswordResetIntegrationTest {
   private static final String PATH = "/login/forgot-password";
+  private static final String CODE_NOTICE = "Kiểm tra email đã xác minh của bạn để lấy mã.";
   private static final String OLD_PASSWORD = "Existing password 123!";
   private static final String NEW_PASSWORD = "Replacement password 123!";
 
@@ -87,7 +89,8 @@ class PasswordResetIntegrationTest {
     verify(mail).send(messages.capture());
     assertArrayEquals(new String[]{"verified@example.test"}, messages.getValue().getTo());
     mvc.perform(get(PATH).session(reset)).andExpect(status().isOk()).andExpect(model().attribute("resetStep", Step.CODE))
-        .andExpect(content().string(containsString("***@***")))
+        .andExpect(content().string(containsString(CODE_NOTICE)))
+        .andExpect(content().string(not(containsString("***@***"))))
         .andExpect(content().string(not(containsString("verified@example.test"))));
     String code = code(messages.getValue());
     String pendingSessionId = reset.getId();
@@ -137,21 +140,42 @@ class PasswordResetIntegrationTest {
   }
 
   @Test
-  void unavailableAccountsReceiveTheSameScreenWithoutSendingMail() throws Exception {
+  void unavailableAccountsStayOnThePhoneStepWithoutSendingMail() throws Exception {
     String unverified = "0930000002";
     String googleOnly = "0930000003";
     customer("phone:" + unverified, unverified, null);
     customer("google:only", googleOnly, "googleonly@example.test");
-    for (String phone : new String[]{unverified, googleOnly, "0930000004"}) {
+    var errors = Map.of(unverified, "Tài khoản chưa có email đã xác minh.",
+        googleOnly, "Tài khoản này chưa hỗ trợ đặt lại mật khẩu qua email.",
+        "0930000004", "Số điện thoại chưa đăng ký");
+    for (var entry : errors.entrySet()) {
       var session = new MockHttpSession();
-      requestCode(session, phone).andExpect(redirectedUrl(PATH)).andExpect(flash().attributeCount(0));
-      mvc.perform(get(PATH).session(session)).andExpect(status().isOk()).andExpect(model().attribute("resetStep", Step.CODE))
-          .andExpect(content().string(containsString("***@***")))
-          .andExpect(content().string(not(containsString(phone))));
-      verifyCode(session, "000000").andExpect(flash().attribute("resetError", "Mã xác minh chưa đúng. Bạn còn 4 lần thử."));
+      var rejected = requestCode(session, entry.getKey())
+          .andExpect(redirectedUrl(PATH + "?start=true"))
+          .andExpect(flash().attribute("resetError", entry.getValue())).andReturn();
+      mvc.perform(get(URI.create(rejected.getResponse().getRedirectedUrl())).session(session)
+          .flashAttrs(rejected.getFlashMap()))
+          .andExpect(status().isOk()).andExpect(model().attribute("resetStep", Step.PHONE))
+          .andExpect(content().string(containsString(entry.getValue())))
+          .andExpect(content().string(not(containsString("id=\"reset-code\""))));
     }
-    verify(executor, times(3)).execute(any(Runnable.class));
-    verifyNoInteractions(mail);
+    verifyNoInteractions(executor, mail);
+  }
+
+  @Test
+  void switchingToAnUnregisteredPhoneClearsThePreviousResetCode() throws Exception {
+    String phone = "0930000008";
+    customer("phone:" + phone, phone, "switch@example.test");
+    var session = new MockHttpSession();
+    requestCode(session, phone).andExpect(redirectedUrl(PATH));
+    var deliveries = ArgumentCaptor.forClass(SimpleMailMessage.class);
+    verify(mail).send(deliveries.capture());
+
+    requestCode(session, "0930000009")
+        .andExpect(flash().attribute("resetError", "Số điện thoại chưa đăng ký"));
+    mvc.perform(get(PATH).session(session)).andExpect(model().attribute("resetStep", Step.PHONE));
+    verifyCode(session, code(deliveries.getValue())).andExpect(flash().attributeExists("resetError"));
+    verifyNoMoreInteractions(mail);
   }
 
   @Test

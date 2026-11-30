@@ -71,6 +71,7 @@ class CustomerAccountIntegrationTest {
   @Autowired UserAccountRepository accounts;
   @Autowired ReservationRepository bookings;
   @Autowired CustomerAccountService customerAccounts;
+  @Autowired ReservationConfirmationAccess confirmationAccess;
   @Autowired CustomerProfileRepository profiles;
   @Autowired GoogleCustomerService google;
   @Autowired GoogleOAuthFlow oauth;
@@ -292,6 +293,10 @@ class CustomerAccountIntegrationTest {
         .andExpect(model().attributeExists("reservation"));
     mvc.perform(get("/reservations/lookup").with(intruder).param("code", booking.getCode()))
         .andExpect(model().attributeDoesNotExist("reservation"));
+    mvc.perform(post("/reservations/lookup").with(signedIn).with(csrf()).param("phone", booking.getGuestPhone()))
+        .andExpect(content().string(containsString("code=" + booking.getCode())));
+    mvc.perform(post("/reservations/lookup").with(intruder).with(csrf()).param("phone", booking.getGuestPhone()))
+        .andExpect(content().string(not(containsString(booking.getCode()))));
     mvc.perform(get("/reservations/confirmation").with(intruder).param("code", booking.getCode()))
         .andExpect(status().isNotFound());
     mvc.perform(post("/reservations/lookup/{code}/cancel", booking.getCode()).with(intruder).with(csrf())
@@ -305,9 +310,10 @@ class CustomerAccountIntegrationTest {
     mvc.perform(get("/account/reservations").with(signedIn))
         .andExpect(content().string(not(containsString("Món của lượt đặt chưa liên kết"))));
     var verified = new MockHttpSession();
+    confirmationAccess.grant(verified, legacy.getCode());
     mvc.perform(post("/reservations/lookup").with(signedIn).with(csrf()).session(verified)
-        .param("code", legacy.getCode()).param("phone", legacy.getGuestPhone()))
-        .andExpect(status().is3xxRedirection());
+        .param("phone", legacy.getGuestPhone()))
+        .andExpect(status().isOk()).andExpect(content().string(containsString("code=" + legacy.getCode())));
     mvc.perform(post("/reservations/lookup/{code}/claim", legacy.getCode()).with(signedIn).with(csrf())
         .session(verified)).andExpect(redirectedUrl("/account/reservations"));
     assertEquals(owner.getId(), bookings.findByCode(legacy.getCode()).orElseThrow().getCustomerId());
