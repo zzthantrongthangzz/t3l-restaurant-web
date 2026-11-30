@@ -55,11 +55,12 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long>,
   @Query("""
       select r.id from Reservation r where r.status in ('PENDING_CONFIRMATION','CONFIRMED')
         and r.depositPaid < r.depositAmount and
-        ((r.depositStatus = 'WAITING_PAYMENT' and r.depositDueAt <= :now)
+        ((r.depositStatus = 'WAITING_PAYMENT' and r.depositDueAt <= :paymentCutoff)
           or (r.depositStatus = 'TRANSFER_SUBMITTED' and r.depositReviewDueAt <= :now))
       order by r.id
       """)
-  List<Long> expiredDepositIds(@Param("now") LocalDateTime now, Pageable page);
+  List<Long> expiredDepositIds(@Param("now") LocalDateTime now,
+      @Param("paymentCutoff") LocalDateTime paymentCutoff, Pageable page);
 
   @EntityGraph(attributePaths = "table")
   List<Reservation> findByTable_IdAndStatusInAndReservationDateGreaterThanEqual(

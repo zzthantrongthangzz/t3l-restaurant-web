@@ -41,6 +41,7 @@ services:
       - ./database/mysql/31_operating_workflows.sql:/docker-entrypoint-initdb.d/31_operating_workflows.sql:ro
       - ./database/mysql/32_account_archive.sql:/docker-entrypoint-initdb.d/32_account_archive.sql:ro
       - ./database/mysql/33_customer_email_verification.sql:/docker-entrypoint-initdb.d/33_customer_email_verification.sql:ro
+      - ./database/mysql/35_sepay_transfers.sql:/docker-entrypoint-initdb.d/35_sepay_transfers.sql:ro
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-p${MYSQL_ROOT_PASSWORD:-change-this-root-password}"]
       interval: 10s

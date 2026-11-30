@@ -33,6 +33,7 @@ public class PaymentIntent {
   public static final String REVIEW_REQUIRED = "REVIEW_REQUIRED";
   public static final String EXPIRED = "EXPIRED";
   public static final String CLOSED = "CLOSED";
+  public static final String AMOUNT_MISMATCH = "Số tiền chuyển không khớp yêu cầu";
 
   @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
   private Long id;
@@ -132,11 +133,15 @@ public class PaymentIntent {
     this.appliedAt = now;
   }
 
+  public boolean awaitsCorrectAmount() {
+    return REVIEW_REQUIRED.equals(status) && AMOUNT_MISMATCH.equals(reviewReason);
+  }
+
   public void markExpired() {
     if (PENDING.equals(status)) status = EXPIRED;
   }
 
   public void close() {
-    if (PENDING.equals(status) || EXPIRED.equals(status)) status = CLOSED;
+    if (PENDING.equals(status) || EXPIRED.equals(status) || REVIEW_REQUIRED.equals(status)) status = CLOSED;
   }
 }

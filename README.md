@@ -143,7 +143,11 @@ Với database MySQL đã có, chạy `database/mysql/33_customer_email_verifica
 
 Mặc định cọc và chuyển khoản được nhân viên đối soát thủ công. Để bật QR và tự đối soát cọc, cấu hình `SEPAY_ENABLED=true`, `SEPAY_API_TOKEN`, `SEPAY_BANK_NAME`, `SEPAY_BANK_ACCOUNT` và `SEPAY_ACCOUNT_HOLDER` trong `.env`. Khi bật SePay, yêu cầu cần đủ cọc trước khi xác nhận. Khoản thanh toán hóa đơn bằng QR vẫn cần nhân viên xác nhận sau khi SePay đối soát.
 
-`SEPAY_DEMO_ENABLED` mặc định tắt. Chế độ mô phỏng chỉ hoạt động trong profile local, dev, development, QA hoặc test. Giao dịch DEMO được gắn nhãn và loại khỏi doanh thu thực tế.
+`SEPAY_DEMO_ENABLED` mặc định tắt. Chế độ mô phỏng chỉ hoạt động trong profile local, dev, development, QA hoặc test. Nút DEMO ghi nhận thanh toán và doanh thu theo luồng thông thường. Dùng cơ sở dữ liệu thử nghiệm khi bật tính năng này.
+
+Khi polling SePay đã cấu hình đầy đủ, hệ thống giữ bàn thêm 60 giây sau hạn cọc để chờ dữ liệu ngân hàng. Giao dịch phải được chuyển trong hạn ghi trên QR. Giao dịch sai số tiền hoặc đến sau khi bàn đã giải phóng được lưu riêng để nhân viên xử lý tại chi tiết đặt bàn hoặc hóa đơn. Khoản chuyển mới đúng số tiền có thể được ghi nhận nếu mã QR và lượt đặt hoặc hóa đơn vẫn đủ điều kiện.
+
+Với MySQL đã có dữ liệu, chạy `database/mysql/35_sepay_transfers.sql` sau migration `20_sepay_payments.sql` trước khi cập nhật ứng dụng. Nếu dùng vai trò `t3l_runtime`, chạy lại `29_runtime_grants.sql` sau migration 35 để cấp quyền trên bảng mới.
 
 ## Món đặt trước
 

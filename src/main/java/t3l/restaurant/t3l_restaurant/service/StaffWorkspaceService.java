@@ -29,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 import t3l.restaurant.t3l_restaurant.entity.DiningOrder;
 import t3l.restaurant.t3l_restaurant.entity.PaymentIntent;
 import t3l.restaurant.t3l_restaurant.entity.Reservation;
+import t3l.restaurant.t3l_restaurant.entity.SepayTransfer;
 import t3l.restaurant.t3l_restaurant.entity.ReservationChangeRequest;
 import t3l.restaurant.t3l_restaurant.entity.ReservationEvent;
 import t3l.restaurant.t3l_restaurant.entity.RestaurantTable;
@@ -198,7 +199,8 @@ public class StaffWorkspaceService {
     boolean operational = today && (live || (!slotStart.isAfter(now) && slotEnd.isAfter(now)));
     var blocked = slotStart == null ? Map.<Long, Reservation>of() : bookings.blockingByTable(slotStart, slotEnd);
     var scheduledByTable = reservations.findByReservationDateBetweenAndStatusNot(date, date, CANCELLED)
-        .stream().filter(booking -> booking.getTable() != null && !booking.hasExpiredDeposit(now) && ReservationService.BLOCKING_STATUSES.contains(booking.getStatus()))
+        .stream().filter(booking -> booking.getTable() != null && !paymentIntents.depositExpiredForRelease(booking, now)
+            && ReservationService.BLOCKING_STATUSES.contains(booking.getStatus()))
         .sorted(Comparator.comparing(Reservation::getStartsAt))
         .collect(Collectors.groupingBy(booking -> booking.getTable().getId()));
     var arrivedByTable = today
@@ -383,7 +385,7 @@ public class StaffWorkspaceService {
 
   private Predicate expiredDeposit(Root<Reservation> root, CriteriaBuilder cb, LocalDateTime now) {
     return cb.and(root.get("status").in(SCHEDULED), cb.or(
-        depositDeadlinePassed(root, cb, "WAITING_PAYMENT", "depositDueAt", now),
+        depositDeadlinePassed(root, cb, "WAITING_PAYMENT", "depositDueAt", paymentIntents.depositPaymentCutoff(now)),
         depositDeadlinePassed(root, cb, "TRANSFER_SUBMITTED", "depositReviewDueAt", now)));
   }
 
@@ -394,9 +396,20 @@ public class StaffWorkspaceService {
         cb.equal(latest.get("reservationId"), root.get("id")), cb.equal(latest.get("paymentType"), PaymentIntent.DEPOSIT));
     var review = query.subquery(Long.class);
     var intent = review.from(PaymentIntent.class);
+    var recorded = review.subquery(Long.class);
+    var entry = recorded.from(SepayTransfer.class);
+    recorded.select(entry.get("id")).where(cb.equal(entry.get("intent"), intent),
+        cb.equal(entry.get("providerTransactionId"), intent.get("providerTransactionId")));
     review.select(intent.get("id")).where(cb.equal(intent.get("id"), latestDeposit),
-        cb.equal(intent.get("status"), PaymentIntent.REVIEW_REQUIRED));
-    return cb.or(cb.exists(review),
+        cb.equal(intent.get("status"), PaymentIntent.REVIEW_REQUIRED), cb.not(cb.exists(recorded)));
+    var transferReview = query.subquery(Long.class);
+    var transfer = transferReview.from(SepayTransfer.class);
+    var transferIntent = transfer.join("intent");
+    transferReview.select(transfer.get("id")).where(
+        cb.equal(transferIntent.get("reservationId"), root.get("id")),
+        cb.equal(transferIntent.get("paymentType"), PaymentIntent.DEPOSIT),
+        cb.isNotNull(transfer.get("reviewReason")), cb.isNull(transfer.get("resolvedAt")));
+    return cb.or(cb.exists(review), cb.exists(transferReview),
         root.get("depositStatus").in("TRANSFER_SUBMITTED", "PAYMENT_REVIEW_REQUIRED", "REFUND_PENDING", "CLOSED_TRANSFER_PENDING"));
   }
 
@@ -427,10 +440,13 @@ public class StaffWorkspaceService {
   private ReservationRow reservationRow(Reservation booking, boolean shiftOpen, LocalDateTime now,
       PaymentIntent intent, ReservationSchedule.Rules rules) {
     var actions = actions(booking, now, shiftOpen, rules);
-    boolean expired = booking.hasExpiredDeposit(now);
+    boolean expired = paymentIntents.depositExpiredForRelease(booking, now);
+    boolean reconciling = !expired && booking.hasExpiredDeposit(now);
     boolean review = intent != null && PaymentIntent.REVIEW_REQUIRED.equals(intent.getStatus());
-    String depositStatus = expired ? "EXPIRED" : review ? "PAYMENT_REVIEW_REQUIRED" : booking.getDepositStatus();
-    String depositLabel = expired ? "Đã hết hạn thanh toán cọc" : review ? "Cần đối soát tiền cọc" : booking.getDepositStatusLabel();
+    String depositStatus = review ? "PAYMENT_REVIEW_REQUIRED" : expired ? "EXPIRED"
+        : reconciling ? "RECONCILING" : booking.getDepositStatus();
+    String depositLabel = review ? "Cần đối soát tiền cọc" : expired ? "Đã hết hạn thanh toán cọc"
+        : reconciling ? "Đang chờ SePay đối soát" : booking.getDepositStatusLabel();
     return new ReservationRow(booking.getStatus(), booking.getStatusLabel(), depositStatus, depositLabel,
         booking.getDepositAmount(), booking.getDepositPaid(),
         booking.isOpenBooking() && !expired ? booking.getDepositRemaining() : BigDecimal.ZERO, actions.late(),

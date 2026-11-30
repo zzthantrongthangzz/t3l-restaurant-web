@@ -102,10 +102,12 @@ window.t3lPage.register(({ signal }) => {
         const confirm = node.querySelector('[data-invoice-confirm]');
         const details = node.querySelector('.staff-transfer-details');
         const simulationForm = node.querySelector('form[action*="payment-demo"]');
+        const renew = node.querySelector('[data-invoice-renew]');
         if (label) label.textContent = state.label;
         if (confirm) confirm.disabled = !state.confirmEnabled;
         if (details) details.hidden = state.status !== 'WAITING';
         if (simulationForm) simulationForm.hidden = state.status !== 'WAITING';
+        if (renew) renew.hidden = state.status !== 'EXPIRED';
         return;
       }
       const container = node.matches('.plan-table-customer') ? node.closest('.plan-table-card') : node;

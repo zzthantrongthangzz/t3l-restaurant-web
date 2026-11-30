@@ -95,7 +95,8 @@
                 <button class="staff-button is-outline" type="submit">Tạo QR cho số tiền còn lại</button>
                 <button class="staff-button" type="button" disabled>Xác nhận chuyển khoản · chờ SePay xác minh</button>
               </form>
-              <form th:if="${invoiceCheckout != null and invoicePaymentStatus.status == 'EXPIRED'}" class="staff-actions"
+              <form th:if="${invoiceCheckout != null}" th:hidden="${invoicePaymentStatus.status != 'EXPIRED'}"
+                  class="staff-actions" data-invoice-renew
                   th:action="@{${opsBase + '/orders/{id}/payment-intent'}(id=${booking.id})}" method="post">
                 <button class="staff-button is-outline" type="submit">Tạo mã QR mới</button>
               </form>
@@ -144,6 +145,7 @@
           </form>
         </section>
       </div>
+      <section th:replace="~{staff/fragments/sepay-review :: reviews(${sepayReviews}, ${booking.id}, 'INVOICE')}"></section>
       <section id="checkout" class="staff-panel" th:if="${booking.status == 'SEATED' and (order == null or (order.status == 'DRAFT' and !order.hasItems()))}">
         <h2>Kết thúc bàn không phát sinh món</h2>
         <form class="staff-actions" th:action="@{${opsBase + '/reservations/{id}/status'}(id=${booking.id})}" method="post" data-partial-submit>

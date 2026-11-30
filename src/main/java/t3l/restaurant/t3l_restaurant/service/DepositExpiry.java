@@ -17,10 +17,12 @@ public class DepositExpiry {
   private final ReservationRepository reservations;
   private final ReservationService bookings;
   private final ReservationSchedule schedule;
+  private final SepayProperties sepay;
 
   @Scheduled(initialDelay = 30000, fixedDelay = 30000)
   public void releaseOverdueTables() {
-    var overdue = reservations.expiredDepositIds(LocalDateTime.now(schedule.getClock()), PageRequest.of(0, 100));
+    var now = LocalDateTime.now(schedule.getClock());
+    var overdue = reservations.expiredDepositIds(now, sepay.reconciliationCutoff(now), PageRequest.of(0, 100));
     for (Long id : overdue) {
       try {
         bookings.releaseExpiredDeposit(id);

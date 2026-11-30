@@ -8,6 +8,7 @@ GRANT SELECT, INSERT, UPDATE ON t3l_restaurant.dining_order_items TO 't3l_runtim
 GRANT SELECT, INSERT, UPDATE ON t3l_restaurant.dining_orders TO 't3l_runtime';
 GRANT SELECT, INSERT, UPDATE ON t3l_restaurant.dining_payments TO 't3l_runtime';
 GRANT SELECT, INSERT, UPDATE ON t3l_restaurant.payment_intents TO 't3l_runtime';
+GRANT SELECT, INSERT, UPDATE ON t3l_restaurant.sepay_transfers TO 't3l_runtime';
 GRANT SELECT, INSERT, UPDATE ON t3l_restaurant.payment_reference_claims TO 't3l_runtime';
 GRANT SELECT, INSERT, UPDATE ON t3l_restaurant.reservation_change_requests TO 't3l_runtime';
 GRANT SELECT, INSERT, UPDATE ON t3l_restaurant.reservation_emails TO 't3l_runtime';
