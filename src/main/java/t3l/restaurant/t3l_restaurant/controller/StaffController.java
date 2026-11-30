@@ -29,6 +29,7 @@ import t3l.restaurant.t3l_restaurant.dto.CashSaleForm;
 import t3l.restaurant.t3l_restaurant.dto.ReservationForm;
 import t3l.restaurant.t3l_restaurant.dto.ReservationUpdateForm;
 import t3l.restaurant.t3l_restaurant.entity.Reservation;
+import t3l.restaurant.t3l_restaurant.entity.PaymentIntent;
 import t3l.restaurant.t3l_restaurant.entity.RestaurantTable;
 import t3l.restaurant.t3l_restaurant.entity.TableKind;
 import t3l.restaurant.t3l_restaurant.repository.DishRepository;
@@ -256,6 +257,7 @@ public class StaffController {
     model.addAttribute("order", view.order());
     model.addAttribute("depositPaymentStatus", paymentIntents.depositStatus(booking));
     model.addAttribute("depositCheckout", booking.isDepositOutstanding() ? paymentIntents.depositCheckout(id) : null);
+    model.addAttribute("sepayReviews", paymentVerification.reviews(id, PaymentIntent.DEPOSIT));
     model.addAttribute("manualDeposit", !paymentIntents.usesQr() && "CONFIRMED".equals(booking.getStatus())
         && "WAITING_PAYMENT".equals(booking.getDepositStatus()) && !booking.hasExpiredDeposit(LocalDateTime.now(schedule.getClock())));
     model.addAttribute("unavailablePreorders", booking.isOpenBooking() ? preorders.unavailable(view.order()) : java.util.Set.of());
@@ -308,6 +310,18 @@ public class StaffController {
       Authentication actor, RedirectAttributes redirect) {
     return action(redirect, RESERVATIONS + "/" + id, "Đã ghi nhận hoàn tiền cọc.",
         () -> bookings.refundDeposit(id, amount, reference, actor.getName()));
+  }
+
+  @PostMapping("/reservations/{id}/sepay-review")
+  public String resolveSepayReview(@PathVariable Long id, @RequestParam String type, @RequestParam Long transferId,
+      @RequestParam String note, Authentication actor, RedirectAttributes redirect) {
+    String path = switch (type) {
+      case PaymentIntent.DEPOSIT -> RESERVATIONS;
+      case PaymentIntent.INVOICE -> ORDERS;
+      default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+    };
+    return action(redirect, path + "/" + id, "Đã lưu kết quả đối soát SePay.",
+        () -> paymentVerification.resolveReview(id, type, transferId, note, actor.getName()));
   }
 
   @PostMapping("/reservations/{id}/deposit/record")
@@ -422,6 +436,7 @@ public class StaffController {
     var checkout = paymentIntents.invoiceCheckout(id);
     model.addAttribute("invoiceCheckout", checkout);
     model.addAttribute("invoicePaymentStatus", paymentIntents.intentStatus(checkout == null ? null : checkout.intent()));
+    model.addAttribute("sepayReviews", paymentVerification.reviews(id, PaymentIntent.INVOICE));
     model.addAttribute("demoEnabled", sepay.demoAllowed());
     model.addAttribute("qrPayments", paymentIntents.usesQr());
     return "staff/order";

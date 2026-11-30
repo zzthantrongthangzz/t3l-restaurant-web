@@ -11,6 +11,8 @@ import t3l.restaurant.t3l_restaurant.entity.PaymentIntent;
 import t3l.restaurant.t3l_restaurant.repository.DiningOrderRepository;
 import t3l.restaurant.t3l_restaurant.repository.PaymentIntentRepository;
 import t3l.restaurant.t3l_restaurant.repository.ReservationRepository;
+import t3l.restaurant.t3l_restaurant.repository.RestaurantTableRepository;
+import t3l.restaurant.t3l_restaurant.repository.SepayTransferRepository;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.*;
@@ -20,13 +22,16 @@ class PaymentVerificationTest {
   private static final BigDecimal AMOUNT = BigDecimal.valueOf(500_000);
   private final PaymentIntentRepository intents = mock(PaymentIntentRepository.class);
   private final ReservationRepository reservations = mock(ReservationRepository.class);
+  private final RestaurantTableRepository tables = mock(RestaurantTableRepository.class);
+  private final SepayTransferRepository transfers = mock(SepayTransferRepository.class);
   private final ReservationService bookings = mock(ReservationService.class);
   private final SepayProperties properties = mock(SepayProperties.class);
   private final ReservationSchedule schedule = mock(ReservationSchedule.class);
   private final PaymentIntent intent = new PaymentIntent("T3LQA001", PaymentIntent.DEPOSIT, 9L, null,
       AMOUNT, NOW.minusMinutes(1), NOW.plusMinutes(5));
   private final PaymentVerificationService verification = new PaymentVerificationService(
-      intents, reservations, mock(DiningOrderRepository.class), bookings, properties, schedule);
+      intents, reservations, tables, mock(DiningOrderRepository.class), transfers, bookings,
+      mock(EmployeeActivityService.class), properties, schedule);
 
   @BeforeEach
   void prepare() {
@@ -43,12 +48,15 @@ class PaymentVerificationTest {
     verification.process(7L, transfer(AMOUNT), false);
 
     assertEquals(PaymentIntent.RECEIVED, intent.getStatus());
-    var locks = inOrder(reservations, intents, bookings);
+    var locks = inOrder(tables, reservations, intents, bookings);
+    locks.verify(tables).lockInventory();
     locks.verify(reservations).lockById(9L);
     locks.verify(intents).lockById(7L);
     locks.verify(bookings).receiveVerifiedDeposit(9L, AMOUNT, "bank-ref", NOW, false);
+    when(transfers.existsByProviderTransactionId("transaction-1")).thenReturn(true);
     verification.process(7L, transfer(AMOUNT), false);
     verify(bookings, times(1)).receiveVerifiedDeposit(9L, AMOUNT, "bank-ref", NOW, false);
+    verify(transfers, times(1)).saveAndFlush(any());
   }
 
   @Test

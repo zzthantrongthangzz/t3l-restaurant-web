@@ -95,6 +95,7 @@
                 <button class="staff-button" type="submit">Ghi nhận đã hoàn tiền</button>
               </form>
             </section>
+            <section th:replace="~{staff/fragments/sepay-review :: reviews(${sepayReviews}, ${booking.id}, 'DEPOSIT')}"></section>
             <form class="staff-actions" th:if="${actions.confirm or actions.cancel or actions.receive or actions.complete or actions.noShow}"
                 th:action="@{${opsBase + '/reservations/{id}/status'}(id=${booking.id})}" method="post" data-partial-submit>
               <input type="hidden" name="from" value="detail" />

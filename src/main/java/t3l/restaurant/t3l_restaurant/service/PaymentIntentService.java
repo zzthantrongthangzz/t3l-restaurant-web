@@ -20,6 +20,7 @@ import t3l.restaurant.t3l_restaurant.entity.Reservation;
 import t3l.restaurant.t3l_restaurant.repository.DiningOrderRepository;
 import t3l.restaurant.t3l_restaurant.repository.PaymentIntentRepository;
 import t3l.restaurant.t3l_restaurant.repository.ReservationRepository;
+import t3l.restaurant.t3l_restaurant.repository.SepayTransferRepository;
 
 @Service
 @RequiredArgsConstructor
@@ -28,6 +29,7 @@ public class PaymentIntentService {
   private static final List<String> OPEN_STATUSES = List.of(PaymentIntent.PENDING, PaymentIntent.RECEIVED, PaymentIntent.REVIEW_REQUIRED);
 
   private final PaymentIntentRepository intents;
+  private final SepayTransferRepository transfers;
   private final ReservationRepository reservations;
   private final DiningOrderRepository orders;
   private final ReservationSchedule schedule;
@@ -48,9 +50,16 @@ public class PaymentIntentService {
 
   public boolean usesQr() { return properties.enabled() || properties.demoAllowed(); }
 
+  public boolean depositExpiredForRelease(Reservation booking, LocalDateTime now) {
+    return booking.hasExpiredDeposit("WAITING_PAYMENT".equals(booking.getDepositStatus())
+        ? depositPaymentCutoff(now) : now);
+  }
+
+  LocalDateTime depositPaymentCutoff(LocalDateTime now) { return properties.reconciliationCutoff(now); }
+
   @Transactional(readOnly = true)
   public CustomerDeposit customerDeposit(Reservation booking) {
-    var intent = usesQr() && booking.isOpenBooking() && booking.isDepositOutstanding()
+    var intent = usesQr() && booking.isDepositOutstanding()
         ? intents.findFirstByPaymentTypeAndReservationIdOrderByIdDesc(PaymentIntent.DEPOSIT, booking.getId()).orElse(null)
         : null;
     var status = customerDepositStatus(booking, intent, now());
@@ -59,7 +68,7 @@ public class PaymentIntentService {
 
   @Transactional(readOnly = true)
   public Map<Long, CustomerDepositStatus> customerDepositStatuses(List<Reservation> bookings) {
-    var candidateIds = bookings.stream().filter(booking -> booking.isOpenBooking() && booking.isDepositOutstanding())
+    var candidateIds = bookings.stream().filter(Reservation::isDepositOutstanding)
         .map(Reservation::getId).toList();
     Map<Long, PaymentIntent> current = !usesQr() || candidateIds.isEmpty() ? Map.of()
         : intents.latestDeposits(candidateIds).stream().collect(Collectors.toMap(PaymentIntent::getReservationId, Function.identity()));
@@ -78,12 +87,13 @@ public class PaymentIntentService {
       if (intent != null && intent.getExpiresAt().isBefore(deadline)) deadline = intent.getExpiresAt();
       seconds = Math.max(1, (Duration.between(now, deadline).toMillis() + 999) / 1000);
       state = "WAITING";
-    } else if (booking.hasExpiredDeposit(now)) {
-      state = "EXPIRED";
-      label = "Đã hết hạn thanh toán cọc";
-    } else if (booking.isOpenBooking() && intent != null && PaymentIntent.REVIEW_REQUIRED.equals(intent.getStatus())) {
+    } else if (intent != null && PaymentIntent.REVIEW_REQUIRED.equals(intent.getStatus())) {
       state = "REVIEW_REQUIRED";
       label = "Giao dịch cần nhà hàng đối soát";
+    } else if (booking.hasExpiredDeposit(now)) {
+      boolean waitingForFeed = intent != null && !depositExpiredForRelease(booking, now);
+      state = waitingForFeed ? "RECONCILING" : "EXPIRED";
+      label = waitingForFeed ? "Đang chờ SePay đối soát giao dịch đã chuyển" : "Đã hết hạn thanh toán cọc";
     } else if ("WAITING_PAYMENT".equals(state)) {
       state = "UNAVAILABLE";
       label = "Chưa có hướng dẫn thanh toán khả dụng. Vui lòng liên hệ T3L.";
@@ -143,7 +153,7 @@ public class PaymentIntentService {
 
     var current = intents.findFirstByPaymentTypeAndOrderIdAndStatusInOrderByIdDesc(
         PaymentIntent.INVOICE, order.getId(), OPEN_STATUSES);
-    if (current.filter(intent -> PaymentIntent.PENDING.equals(intent.getStatus()) && now().isAfter(intent.getExpiresAt())).isPresent()) {
+    if (current.filter(intent -> canReplaceInvoiceQr(intent, now())).isPresent()) {
       current.ifPresent(PaymentIntent::close);
       current = java.util.Optional.empty();
     }
@@ -198,8 +208,12 @@ public class PaymentIntentService {
     }
     boolean unpaidActiveBooking = booking.isOpenBooking() && booking.isDepositOutstanding();
     if (unpaidActiveBooking && (booking.hasExpiredDeposit(now)
-        || (intent != null && now.isAfter(intent.getExpiresAt())))) {
-      return withReceiveAction(booking, shiftOpen, new PaymentStatus("EXPIRED", "Đã hết hạn thanh toán cọc", false, 0), now);
+        || (intent != null && !now.isBefore(intent.getExpiresAt())))) {
+      boolean waitingForFeed = intent != null && !depositExpiredForRelease(booking, now);
+      var status = waitingForFeed
+          ? new PaymentStatus("RECONCILING", "Đang chờ SePay đối soát giao dịch đã chuyển", false, 0)
+          : new PaymentStatus("EXPIRED", "Đã hết hạn thanh toán cọc", false, 0);
+      return withReceiveAction(booking, shiftOpen, status, now);
     }
     if (booking.getDepositAmount().signum() <= 0) {
       if (!Reservation.PENDING.equals(booking.getStatus())) {
@@ -231,6 +245,7 @@ public class PaymentIntentService {
   public PaymentStatus intentStatus(PaymentIntent intent) {
     if (intent == null) return new PaymentStatus("WAITING", "Chưa tạo mã thanh toán", false, 0);
     if (PaymentIntent.REVIEW_REQUIRED.equals(intent.getStatus())) {
+      if (canReplaceInvoiceQr(intent, now())) return new PaymentStatus("EXPIRED", "Mã đã hết hạn, có thể tạo QR mới", false, 0);
       return new PaymentStatus("REVIEW_REQUIRED", "Giao dịch cần nhà hàng đối soát", false, 0);
     }
     if (PaymentIntent.APPLIED.equals(intent.getStatus())) {
@@ -239,11 +254,23 @@ public class PaymentIntentService {
     if (PaymentIntent.RECEIVED.equals(intent.getStatus())) {
       return new PaymentStatus("RECEIVED", "Đã xác minh đủ tiền – chờ nhân viên xác nhận", true, 0);
     }
-    if (LocalDateTime.now(schedule.getClock()).isAfter(intent.getExpiresAt())) {
+    LocalDateTime now = now();
+    if (!now.isBefore(intent.getExpiresAt())) {
+      if (PaymentIntent.PENDING.equals(intent.getStatus()) && properties.reconciliationCutoff(now).isBefore(intent.getExpiresAt())) {
+        return new PaymentStatus("RECONCILING", "Đang chờ SePay đối soát giao dịch đã chuyển", false, 0);
+      }
       return new PaymentStatus("EXPIRED", "Đã hết hạn thanh toán", false, 0);
     }
-    long remaining = Math.max(0, Duration.between(LocalDateTime.now(schedule.getClock()), intent.getExpiresAt()).getSeconds());
+    long remaining = Math.max(0, Duration.between(now, intent.getExpiresAt()).getSeconds());
     return new PaymentStatus("WAITING", "Đang chờ thanh toán", false, remaining);
+  }
+
+  private boolean canReplaceInvoiceQr(PaymentIntent intent, LocalDateTime now) {
+    if (properties.reconciliationCutoff(now).isBefore(intent.getExpiresAt())) return false;
+    if (PaymentIntent.PENDING.equals(intent.getStatus())) return true;
+    return PaymentIntent.REVIEW_REQUIRED.equals(intent.getStatus()) && intent.getProviderTransactionId() != null
+        && transfers.existsByProviderTransactionId(intent.getProviderTransactionId())
+        && !transfers.existsByIntent_IdAndReviewReasonIsNotNullAndResolvedAtIsNull(intent.getId());
   }
 
   @Transactional(readOnly = true)

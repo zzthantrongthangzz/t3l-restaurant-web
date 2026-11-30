@@ -18,6 +18,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.mock.mockito.SpyBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.data.domain.PageRequest;
@@ -38,10 +39,13 @@ import t3l.restaurant.t3l_restaurant.repository.EmployeeActivityRepository;
 import t3l.restaurant.t3l_restaurant.repository.ReservationRepository;
 import t3l.restaurant.t3l_restaurant.repository.UserAccountRepository;
 import t3l.restaurant.t3l_restaurant.repository.PaymentIntentRepository;
+import t3l.restaurant.t3l_restaurant.repository.RestaurantTableRepository;
+import t3l.restaurant.t3l_restaurant.repository.SepayTransferRepository;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.doReturn;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -70,6 +74,11 @@ class StaffOperationsIntegrationTest {
   @Autowired PreorderService preorders;
   @Autowired VoucherService vouchers;
   @Autowired PaymentIntentRepository paymentIntents;
+  @Autowired RestaurantTableRepository restaurantTables;
+  @Autowired SepayTransferRepository sepayTransfers;
+  @Autowired PaymentVerificationService sepayVerification;
+  @Autowired PaymentIntentService checkout;
+  @SpyBean SepayProperties sepay;
   @Autowired EmployeeActivityRepository employeeActivities;
   private Long tableOne;
   private Long tableTwo;
@@ -96,7 +105,7 @@ class StaffOperationsIntegrationTest {
   @BeforeEach
   void prepare() {
     clock.at(TODAY.atTime(11, 0));
-    for (String table : List.of("employee_activity", "payment_intents", "voucher_usages", "vouchers", "dining_payments", "dining_order_items", "dining_orders",
+    for (String table : List.of("employee_activity", "sepay_transfers", "payment_intents", "voucher_usages", "vouchers", "dining_payments", "dining_order_items", "dining_orders",
         "reservation_events", "reservation_emails", "reservation_change_requests", "reservations",
         "cash_sales", "staff_shifts", "restaurant_tables", "dishes", "payment_reference_claims")) {
       jdbc.update("delete from " + table);
@@ -110,6 +119,149 @@ class StaffOperationsIntegrationTest {
     smallTable = id("select id from restaurant_tables where code='V01'");
     dishId = id("select id from dishes");
     accounts.findByUsername("staff-two").orElseGet(() -> accounts.save(new UserAccount("staff-two", "unused", "STAFF")));
+  }
+
+  @Test
+  void creditsAnInTimeSepayTransferDuringReconciliationAndKeepsTheTableReserved() throws Exception {
+    var cutoff = TODAY.atTime(11, 5);
+    var intent = sepayDeposit(cutoff);
+    clock.at(cutoff.plusSeconds(15));
+
+    bookings.releaseExpiredDeposit(intent.getReservationId());
+    var reservation = reservations.findOneById(intent.getReservationId()).orElseThrow();
+    assertEquals(Reservation.PENDING, reservation.getStatus());
+    var deposit = checkout.customerDeposit(reservation);
+    assertEquals("RECONCILING", deposit.status().status());
+    assertFalse(deposit.status().payable());
+    staff(get("/staff/reservations/list-status").param("ids", reservation.getId().toString()))
+        .andExpect(jsonPath("$['" + reservation.getId() + "'].depositStatus").value("RECONCILING"));
+    assertThrows(BookingException.class, () -> bookings.checkAvailability(sameTableSlot()));
+
+    sepayVerification.process(intent.getId(), bankTransfer("timely", intent, 500000, cutoff.minusSeconds(1)), false);
+    assertEquals("RECEIVED", paymentIntents.findById(intent.getId()).orElseThrow().getStatus());
+    assertEquals("PAID", reservations.findOneById(intent.getReservationId()).orElseThrow().getDepositStatus());
+  }
+
+  @Test
+  void keepsTheHistoryOfAnIncorrectTransferWhenTheCorrectAmountArrives() throws Exception {
+    var cutoff = TODAY.atTime(11, 5);
+    var intent = sepayDeposit(cutoff);
+    var wrong = bankTransfer("wrong-amount", intent, 490000, cutoff.minusMinutes(1));
+    var correct = bankTransfer("correct-amount", intent, 500000, cutoff.minusSeconds(2));
+    clock.at(cutoff);
+    sepayVerification.process(intent.getId(), wrong, false);
+    assertEquals("REVIEW_REQUIRED", paymentIntents.findById(intent.getId()).orElseThrow().getStatus());
+    assertTrue(paymentIntents.findPollableAfter(cutoff.minusDays(1), 0L,
+        PaymentIntent.AMOUNT_MISMATCH, PageRequest.of(0, 10)).stream().anyMatch(i -> i.getId().equals(intent.getId())));
+
+    sepayVerification.process(intent.getId(), correct, false);
+    sepayVerification.process(intent.getId(), wrong, false);
+    sepayVerification.process(intent.getId(), correct, false);
+    assertEquals("correct-amount", paymentIntents.findById(intent.getId()).orElseThrow().getProviderTransactionId());
+    var reservation = reservations.findOneById(intent.getReservationId()).orElseThrow();
+    assertEquals(BigDecimal.valueOf(500000), reservation.getDepositPaid());
+    assertEquals(2, sepayTransfers.count());
+    var review = sepayVerification.reviews(intent.getReservationId(), PaymentIntent.DEPOSIT).getFirst();
+    assertEquals(BigDecimal.valueOf(490000), review.getAmount());
+    staff(get("/staff/reservations/" + intent.getReservationId())).andExpect(status().isOk())
+        .andExpect(content().string(containsString("bank-wrong-amount")));
+  }
+
+  @Test
+  void leavesAReleasedReservationClosedAndLetsStaffRecordTheReconciliation() throws Exception {
+    var cutoff = TODAY.atTime(11, 5);
+    var intent = sepayDeposit(cutoff);
+    clock.at(cutoff.plusSeconds(60));
+    bookings.releaseExpiredDeposit(intent.getReservationId());
+    assertDoesNotThrow(() -> bookings.checkAvailability(sameTableSlot()));
+    sepayVerification.process(intent.getId(), bankTransfer("released", intent, 500000, cutoff.minusSeconds(1)), false);
+
+    var review = sepayVerification.reviews(intent.getReservationId(), PaymentIntent.DEPOSIT).getFirst();
+    var reservation = reservations.findOneById(intent.getReservationId()).orElseThrow();
+    assertEquals(Reservation.CANCELLED, reservation.getStatus());
+    assertEquals(0, reservation.getDepositPaid().signum());
+    assertEquals("REVIEW_REQUIRED", checkout.customerDeposit(reservation).status().status());
+    String path = "/staff/reservations/" + reservation.getId() + "/sepay-review";
+    staff(post(path).param("type", "DEPOSIT").param("transferId", review.getId().toString())
+        .param("note", "Đã đối chiếu sao kê và hoàn khoản chuyển.")).andExpect(flash().attributeExists("notice"));
+    var resolved = sepayTransfers.findById(review.getId()).orElseThrow();
+    assertNotNull(resolved.getResolvedAt());
+    assertEquals(STAFF, resolved.getResolvedBy());
+    assertEquals(0, reservations.findOneById(reservation.getId()).orElseThrow().getDepositPaid().signum());
+  }
+
+  @Test
+  void reconcilesAnExpiredInvoiceQrBeforeReissuingAndCollectsTheReplacementOnce() throws Exception {
+    enableSepay();
+    staff(post("/staff/shift/open").param("openingCash", "0")).andExpect(flash().attributeExists("notice"));
+    var reservationId = walkIn("Khách kiểm thử hóa đơn", tableOne);
+    String order = "/staff/orders/" + reservationId;
+    staff(post(order + "/open")).andExpect(flash().attributeExists("notice"));
+    staff(post(order + "/items").param("dishId", dishId.toString()).param("quantity", "1"))
+        .andExpect(flash().attributeExists("notice"));
+    staff(post(order + "/finalize")).andExpect(flash().attributeExists("notice"));
+    staff(post(order + "/payment-intent")).andExpect(flash().attributeExists("notice"));
+    var original = checkout.invoiceCheckout(reservationId).intent();
+    sepayVerification.process(original.getId(),
+        bankTransfer("invoice-short", original, 240000, original.getCreatedAt()), false);
+
+    clock.at(original.getExpiresAt().plusSeconds(60));
+    staff(post(order + "/payment-intent")).andExpect(flash().attributeExists("notice"));
+    assertEquals(original.getId(), checkout.invoiceCheckout(reservationId).intent().getId());
+    var review = sepayVerification.reviews(reservationId, PaymentIntent.INVOICE).getFirst();
+    staff(get(order)).andExpect(status().isOk()).andExpect(content().string(containsString("bank-invoice-short")));
+    staff(post("/staff/reservations/" + reservationId + "/sepay-review").param("type", "INVOICE")
+        .param("transferId", review.getId().toString()).param("note", "Đã hoàn giao dịch chưa đủ tiền."))
+        .andExpect(flash().attributeExists("notice"));
+    staff(get(order + "/payment-status")).andExpect(jsonPath("$.status").value("EXPIRED"));
+    staff(post(order + "/payment-intent")).andExpect(flash().attributeExists("notice"));
+    var replacement = checkout.invoiceCheckout(reservationId).intent();
+    assertNotEquals(original.getId(), replacement.getId());
+    assertEquals("CLOSED", paymentIntents.findById(original.getId()).orElseThrow().getStatus());
+
+    sepayVerification.process(original.getId(),
+        bankTransfer("old-invoice-qr", original, 250000, original.getExpiresAt().minusSeconds(1)), false);
+    sepayVerification.process(replacement.getId(),
+        bankTransfer("invoice-paid", replacement, 250000, replacement.getCreatedAt()), false);
+    staff(post(order + "/pay").param("method", "TRANSFER").param("paymentCode", replacement.getPaymentCode()))
+        .andExpect(flash().attributeExists("notice"));
+    staff(post(order + "/pay").param("method", "TRANSFER").param("paymentCode", replacement.getPaymentCode()))
+        .andExpect(flash().attributeExists("error"));
+    assertEquals(1L, id("select count(*) from dining_payments"));
+    assertEquals(250000L, id("select amount from dining_payments"));
+  }
+
+  private PaymentIntent sepayDeposit(LocalDateTime cutoff) {
+    enableSepay();
+    var table = restaurantTables.findById(tableOne).orElseThrow();
+    var form = sameTableSlot();
+    var reservation = new Reservation("T3L-REVIEW-FIXTURE", "Khách kiểm thử", "0900000000", null,
+        table, form.getDate(), form.getTime(), form.getGuests(), null, true);
+    var amount = BigDecimal.valueOf(500000);
+    reservation.priceDeposit(amount, cutoff);
+    reservation = reservations.saveAndFlush(reservation);
+    return paymentIntents.saveAndFlush(new PaymentIntent("T3LQAREVIEW1", PaymentIntent.DEPOSIT, reservation.getId(),
+        null, amount, cutoff.minusMinutes(5), cutoff));
+  }
+
+  private void enableSepay() {
+    doReturn(true).when(sepay).enabled();
+    doReturn(true).when(sepay).paymentReady();
+    doReturn("012345").when(sepay).bankAccount();
+  }
+
+  private ReservationForm sameTableSlot() {
+    var form = new ReservationForm();
+    form.setTableId(tableOne);
+    form.setDate(TODAY);
+    form.setTime(LocalTime.of(14, 0));
+    form.setGuests(2);
+    return form;
+  }
+
+  private PaymentVerificationService.Incoming bankTransfer(String id, PaymentIntent intent, long amount, LocalDateTime at) {
+    return new PaymentVerificationService.Incoming(id, "bank-" + id, "012345", "in",
+        BigDecimal.valueOf(amount), BigDecimal.ZERO, intent.getPaymentCode(), at);
   }
 
   @Test

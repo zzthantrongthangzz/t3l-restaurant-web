@@ -317,7 +317,7 @@ public class ReservationService {
     // Include the previous date for legacy bookings that run past midnight.
     var matches = new ArrayList<>(reservations.findByReservationDateBetweenAndStatusNot(
             start.toLocalDate().minusDays(1), end.toLocalDate(), CANCELLED).stream()
-        .filter(r -> !r.isTerminal() && !SEATED.equals(r.getStatus()) && !r.hasExpiredDeposit(now))
+        .filter(r -> !r.isTerminal() && !SEATED.equals(r.getStatus()) && !paymentIntents.depositExpiredForRelease(r, now))
         .filter(r -> r.getStartsAt().isBefore(end)
             && r.effectiveEndsAt(rules.duration()).isAfter(start))
         .toList());
@@ -383,7 +383,7 @@ public class ReservationService {
   }
 
   private void releaseExpiredCustomerBookings(List<Reservation> bookings, LocalDateTime now) {
-    var expired = bookings.stream().filter(booking -> booking.hasExpiredDeposit(now)).toList();
+    var expired = bookings.stream().filter(booking -> paymentIntents.depositExpiredForRelease(booking, now)).toList();
     if (expired.isEmpty()) return;
     tables.lockInventory();
     for (Reservation booking : expired) {
@@ -566,9 +566,10 @@ public class ReservationService {
   @Transactional(isolation = Isolation.READ_COMMITTED)
   public boolean receiveVerifiedDeposit(Long id, BigDecimal amount, String reference,
       LocalDateTime transactionAt, boolean demo) {
-    if (id == null) return false;
+    if (id == null || transactionAt == null) return false;
     Reservation booking = reservations.lockById(id).orElse(null);
-    if (booking == null || booking.hasExpiredDeposit(now())
+    if (booking == null || paymentIntents.depositExpiredForRelease(booking, now())
+        || (booking.getDepositDueAt() != null && transactionAt.isAfter(booking.getDepositDueAt()))
         || !booking.receiveVerifiedDeposit(amount, reference, demo)) return false;
     String actor = demo ? "DEMO" : "SEPAY";
     var event = record(booking, actor, "SePay đã xác minh tiền cọc " + amount.toPlainString() + " đ"
@@ -599,7 +600,7 @@ public class ReservationService {
   }
 
   private boolean expireDeposit(Reservation booking, LocalDateTime now) {
-    if (!booking.hasExpiredDeposit(now)) return false;
+    if (!paymentIntents.depositExpiredForRelease(booking, now)) return false;
     booking.updateStatus(CANCELLED);
     booking.closeDeposit(100, true, now);
     preorders.close(booking.getId());
@@ -751,7 +752,7 @@ public class ReservationService {
         .anyMatch(booking -> Objects.equals(tableId(booking), id))
         || reservations.findByTable_IdAndStatusInAndReservationDateGreaterThanEqual(
             id, List.of(PENDING, CONFIRMED), now.toLocalDate().minusDays(1)).stream()
-            .anyMatch(booking -> booking.effectiveEndsAt(duration).isAfter(now) && !booking.hasExpiredDeposit(now));
+            .anyMatch(booking -> booking.effectiveEndsAt(duration).isAfter(now) && !paymentIntents.depositExpiredForRelease(booking, now));
   }
 
   private LocalDateTime expectedServiceEnd(Reservation booking, LocalDateTime now) {

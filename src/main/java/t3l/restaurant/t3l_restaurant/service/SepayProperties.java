@@ -1,5 +1,6 @@
 package t3l.restaurant.t3l_restaurant.service;
 
+import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.stream.Stream;
@@ -9,6 +10,7 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class SepayProperties {
+  private static final int RECONCILIATION_SECONDS = 60;
   private final boolean enabled;
   private final String apiToken;
   private final String bankName;
@@ -61,6 +63,11 @@ public class SepayProperties {
   public boolean hasQrAccount() { return !bankName.isBlank() && !bankAccount.isBlank() && !accountHolder.isBlank(); }
   public boolean pollingConfigured() { return enabled && "POLLING".equals(paymentMode) && !apiToken.isBlank(); }
   public boolean paymentReady() { return pollingConfigured() && hasQrAccount(); }
+
+  // Only live polling needs time to observe transfers that were made by the original deadline.
+  public LocalDateTime reconciliationCutoff(LocalDateTime now) {
+    return paymentReady() ? now.minusSeconds(RECONCILIATION_SECONDS) : now;
+  }
 
   public boolean demoAllowed() {
     String configuredProfiles = environment.getProperty("spring.profiles.active",

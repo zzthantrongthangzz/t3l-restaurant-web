@@ -1,0 +1,27 @@
+<section xmlns:th="http://www.thymeleaf.org" th:fragment="reviews(reviews, bookingId, type)"
+    th:unless="${#lists.isEmpty(reviews)}" class="staff-panel staff-stack">
+  <h2>Đối soát giao dịch SePay</h2>
+  <article th:each="transfer : ${reviews}">
+    <dl class="staff-details">
+      <div><dt>Mã QR</dt><dd th:text="${transfer.intent.paymentCode}"></dd></div>
+      <div><dt>Mã giao dịch</dt><dd th:text="${transfer.providerReference ?: transfer.providerTransactionId}"></dd></div>
+      <div th:if="${transfer.transactionAt != null}"><dt>Thời điểm chuyển</dt>
+        <dd th:text="${#temporals.format(transfer.transactionAt, 'dd/MM/yyyy HH:mm:ss')}"></dd></div>
+      <div><dt>Số tiền thực nhận</dt><dd th:text="${transfer.amount == null ? 'Xem sao kê' : #numbers.formatInteger(transfer.amount,1,'POINT') + ' đ'}"></dd></div>
+      <div><dt>Lý do đối soát</dt><dd th:text="${transfer.reviewReason}"></dd></div>
+    </dl>
+    <p th:if="${transfer.resolvedAt != null}">
+      <strong th:text="${'Đã xử lý · ' + transfer.resolvedBy}"></strong>
+      <span th:text="${transfer.resolutionNote}"></span>
+    </p>
+    <form th:unless="${transfer.resolvedAt != null}" class="staff-form"
+        th:action="@{${opsBase + '/reservations/{id}/sepay-review'}(id=${bookingId})}" method="post">
+      <input type="hidden" name="type" th:value="${type}" />
+      <input type="hidden" name="transferId" th:value="${transfer.id}" />
+      <label class="staff-field">Kết quả đối soát
+        <textarea name="note" maxlength="300" rows="2" required></textarea>
+      </label>
+      <button type="submit" class="staff-button is-outline">Lưu kết quả đối soát</button>
+    </form>
+  </article>
+</section>

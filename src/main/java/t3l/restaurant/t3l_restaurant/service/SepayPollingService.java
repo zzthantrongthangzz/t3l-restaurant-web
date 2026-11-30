@@ -6,14 +6,13 @@ import java.net.URI;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
-import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.HttpStatusCodeException;
@@ -23,13 +22,12 @@ import t3l.restaurant.t3l_restaurant.entity.PaymentIntent;
 import t3l.restaurant.t3l_restaurant.repository.PaymentIntentRepository;
 
 @Service
-@RequiredArgsConstructor
 public class SepayPollingService {
   private static final Logger log = LoggerFactory.getLogger(SepayPollingService.class);
   private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
   private static final int BATCH_SIZE = 12;
 
-  private final RestClient.Builder restClientBuilder;
+  private final RestClient restClient;
   private final PaymentIntentRepository intents;
   private final PaymentVerificationService verification;
   private final SepayProperties properties;
@@ -39,6 +37,18 @@ public class SepayPollingService {
   private final AtomicLong lastPolledIntentId = new AtomicLong();
   private volatile int consecutiveFailures;
 
+  public SepayPollingService(RestClient.Builder restClientBuilder, PaymentIntentRepository intents,
+      PaymentVerificationService verification, SepayProperties properties, ReservationSchedule schedule) {
+    var requestFactory = new SimpleClientHttpRequestFactory();
+    requestFactory.setConnectTimeout(Duration.ofSeconds(5));
+    requestFactory.setReadTimeout(Duration.ofSeconds(8));
+    this.restClient = restClientBuilder.requestFactory(requestFactory).build();
+    this.intents = intents;
+    this.verification = verification;
+    this.properties = properties;
+    this.schedule = schedule;
+  }
+
   @Scheduled(fixedDelayString = "${sepay.poll-interval-ms:5000}")
   public void poll() {
     if (!properties.pollingConfigured()) return;
@@ -46,10 +56,10 @@ public class SepayPollingService {
     if (nowMillis < retryAtMillis.get()) return;
     LocalDateTime now = LocalDateTime.now(schedule.getClock());
     List<PaymentIntent> waiting = intents.findPollableAfter(now.minusHours(24), lastPolledIntentId.get(),
-        PageRequest.of(0, BATCH_SIZE));
+        PaymentIntent.AMOUNT_MISMATCH, PageRequest.of(0, BATCH_SIZE));
     if (waiting.isEmpty() && lastPolledIntentId.get() > 0) {
       lastPolledIntentId.set(0);
-      waiting = intents.findPollableAfter(now.minusHours(24), 0L, PageRequest.of(0, BATCH_SIZE));
+      waiting = intents.findPollableAfter(now.minusHours(24), 0L, PaymentIntent.AMOUNT_MISMATCH, PageRequest.of(0, BATCH_SIZE));
     }
     if (waiting.isEmpty()) return;
 
@@ -84,7 +94,7 @@ public class SepayPollingService {
         .queryParam("per_page", 100)
         .queryParam("timestamp_format", "iso8601")
         .build().encode().toUri();
-    return restClientBuilder.build().get().uri(uri)
+    return restClient.get().uri(uri)
         .header(HttpHeaders.AUTHORIZATION, "Bearer " + properties.apiToken())
         .header(HttpHeaders.ACCEPT, "application/json")
         .retrieve().body(JsonNode.class);
@@ -92,21 +102,16 @@ public class SepayPollingService {
 
   private void handleResponse(PaymentIntent intent, JsonNode response) {
     if (response == null || !response.path("data").isArray()) return;
-    List<PaymentVerificationService.Incoming> transactions = new ArrayList<>();
-    response.path("data").forEach(node -> {
-      var parsed = parse(node);
-      if (parsed != null) transactions.add(parsed);
-    });
-    if (transactions.isEmpty()) return;
-    // Prefer an exact, timely deposit when a payer first sent an incorrect amount and then corrected it.
-    var exact = transactions.stream().filter(tx -> looksValid(intent, tx)).findFirst().orElse(null);
-    var selected = exact == null ? transactions.getFirst() : exact;
-    try {
-      verification.process(intent.getId(), selected, false);
-    } catch (org.springframework.dao.DataIntegrityViolationException duplicate) {
-      log.info("SePay transaction was already claimed; duplicate event ignored.");
-    } catch (BookingException exception) {
-      log.warn("SePay payment was not applied and requires reconciliation.");
+    for (JsonNode node : response.path("data")) {
+      var transaction = parse(node);
+      if (transaction == null) continue;
+      try {
+        verification.process(intent.getId(), transaction, false);
+      } catch (BookingException exception) {
+        log.warn("SePay transfer needs review for payment intent {}.", intent.getId());
+      } catch (org.springframework.dao.DataIntegrityViolationException exception) {
+        log.warn("SePay transfer could not be recorded ({}).", exception.getClass().getSimpleName());
+      }
     }
   }
 
@@ -117,15 +122,6 @@ public class SepayPollingService {
     return new PaymentVerificationService.Incoming(id, text(node, "reference_number"), text(node, "account_number"),
         text(node, "transfer_type"), decimal(node.path("amount_in")), decimal(node.path("amount_out")),
         String.join(" ", firstNonBlank(text(node, "transaction_content"), ""), firstNonBlank(text(node, "code"), "")), at);
-  }
-
-  private boolean looksValid(PaymentIntent intent, PaymentVerificationService.Incoming tx) {
-    return tx.amountIn() != null && tx.amountIn().compareTo(intent.getAmount()) == 0
-        && tx.amountOut() != null && tx.amountOut().signum() == 0 && "in".equalsIgnoreCase(tx.direction())
-        && tx.transactionAt() != null && !tx.transactionAt().isBefore(intent.getCreatedAt().minusMinutes(2))
-        && !tx.transactionAt().isAfter(intent.getExpiresAt())
-        && digits(tx.account()).equals(digits(properties.bankAccount()))
-        && normalize(tx.content()).contains(normalize(intent.getPaymentCode()));
   }
 
   private void handleHttpFailure(HttpStatusCodeException exception) {
@@ -169,16 +165,16 @@ public class SepayPollingService {
   }
 
   private BigDecimal decimal(JsonNode node) {
-    if (node == null || node.isNull()) return BigDecimal.ZERO;
+    if (node == null || node.isNull() || node.isMissingNode()) return null;
     try { return node.isNumber() ? node.decimalValue() : new BigDecimal(node.asText()); }
-    catch (NumberFormatException invalid) { return BigDecimal.ZERO; }
+    catch (NumberFormatException invalid) { return null; }
   }
 
   private LocalDateTime date(String value) {
     if (value == null || value.isBlank()) return null;
     try { return LocalDateTime.parse(value, DATE); }
     catch (RuntimeException ignored) {
-      try { return java.time.OffsetDateTime.parse(value).toLocalDateTime(); }
+      try { return java.time.OffsetDateTime.parse(value).atZoneSameInstant(schedule.getClock().getZone()).toLocalDateTime(); }
       catch (RuntimeException invalid) { return null; }
     }
   }
@@ -187,6 +183,4 @@ public class SepayPollingService {
     return first == null || first.isBlank() ? second : first;
   }
 
-  private String normalize(String value) { return value == null ? "" : value.toUpperCase(java.util.Locale.ROOT).replaceAll("[^A-Z0-9]", ""); }
-  private String digits(String value) { return value == null ? "" : value.replaceAll("\\D", ""); }
 }

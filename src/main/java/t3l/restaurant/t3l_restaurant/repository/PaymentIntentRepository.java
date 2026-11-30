@@ -49,9 +49,11 @@ public interface PaymentIntentRepository extends JpaRepository<PaymentIntent, Lo
 
   @Query("""
       select p from PaymentIntent p
-      where p.status in ('PENDING','EXPIRED','CLOSED') and p.expiresAt >= :lateCutoff and p.id > :afterId
+      where (p.status in ('PENDING','EXPIRED','CLOSED')
+          or (p.status = 'REVIEW_REQUIRED' and p.reviewReason = :amountMismatch))
+        and p.expiresAt >= :lateCutoff and p.id > :afterId
       order by p.id
       """)
   List<PaymentIntent> findPollableAfter(@Param("lateCutoff") LocalDateTime lateCutoff,
-      @Param("afterId") Long afterId, Pageable page);
+      @Param("afterId") Long afterId, @Param("amountMismatch") String amountMismatch, Pageable page);
 }
