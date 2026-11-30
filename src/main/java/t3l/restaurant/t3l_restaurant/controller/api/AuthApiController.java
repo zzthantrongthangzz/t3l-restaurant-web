@@ -1,5 +1,9 @@
 package t3l.restaurant.t3l_restaurant.controller.api;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import java.util.Map;
@@ -28,6 +32,9 @@ public class AuthApiController {
   public record TokenResponse(String accessToken, String tokenType, long expiresIn) {}
 
   @PostMapping("/login")
+  @Operation(summary = "Cấp JWT cho tài khoản nội bộ")
+  @ApiResponse(responseCode = "200", description = "Token của STAFF hoặc ADMIN",
+      content = @Content(mediaType = "application/json", schema = @Schema(implementation = TokenResponse.class)))
   public ResponseEntity<?> login(@Valid @RequestBody LoginRequest request) {
     try {
       var auth =

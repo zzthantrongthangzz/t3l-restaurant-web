@@ -10,7 +10,7 @@ public enum TableKind {
   SMALL("Bàn nhỏ", 4),
   MEDIUM("Bàn vừa", 8),
   LARGE("Bàn lớn", 15),
-  VIP("Phòng VIP", 8);
+  VIP("Phòng VIP", 30);
 
   public static final int MAX_CAPACITY = 30;
   private final String label;

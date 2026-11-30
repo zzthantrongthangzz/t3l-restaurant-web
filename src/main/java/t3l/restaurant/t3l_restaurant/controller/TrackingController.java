@@ -1,5 +1,6 @@
 package t3l.restaurant.t3l_restaurant.controller;
 
+import io.swagger.v3.oas.annotations.Parameter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.util.Map;
@@ -18,7 +19,7 @@ public class TrackingController {
   private final TrackingService tracking;
 
   @GetMapping("/preferences")
-  public ResponseEntity<?> preferences(HttpServletRequest request, Authentication auth, CsrfToken csrf) {
+  public ResponseEntity<?> preferences(HttpServletRequest request, Authentication auth, @Parameter(hidden = true) CsrfToken csrf) {
     String choice = tracking.preference(request, auth);
     return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body("disabled".equals(choice)
         ? Map.of("choice", choice) : Map.of("choice", choice, "header", csrf.getHeaderName(), "token", csrf.getToken()));

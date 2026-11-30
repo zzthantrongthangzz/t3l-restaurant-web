@@ -1,5 +1,6 @@
 package t3l.restaurant.t3l_restaurant.controller;
 
+import io.swagger.v3.oas.annotations.Parameter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.math.BigDecimal;
@@ -33,7 +34,7 @@ public class VoucherQuoteController {
 
   @PostMapping("/account/vouchers/quote")
   @PreAuthorize("hasRole('BUYER')")
-  public Quote quote(@Valid @ModelAttribute PreorderForm form,@RequestParam(required=false) Long tableId,
+  public Quote quote(@Parameter(hidden = true) @Valid @ModelAttribute PreorderForm form,@RequestParam(required=false) Long tableId,
       @RequestParam(required=false) String bookingCode,Authentication authentication) {
     var buyer=customers.signedInCustomer(authentication);
     Reservation booking=bookingCode==null || bookingCode.isBlank() ? null : bookings.findVisibleByCode(bookingCode,buyer,false);
@@ -50,7 +51,7 @@ public class VoucherQuoteController {
   }
 
   @PostMapping("/reservations/quote")
-  public Quote quoteReservation(@Valid @ModelAttribute PreorderForm form,
+  public Quote quoteReservation(@Parameter(hidden = true) @Valid @ModelAttribute PreorderForm form,
       @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
       @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.TIME) LocalTime time,
       @RequestParam(required = false) String guests, @RequestParam(required = false) String draft,

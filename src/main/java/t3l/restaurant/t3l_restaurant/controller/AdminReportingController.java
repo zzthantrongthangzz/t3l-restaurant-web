@@ -1,10 +1,12 @@
 package t3l.restaurant.t3l_restaurant.controller;
 
+import io.swagger.v3.oas.annotations.Operation;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.LoggerFactory;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -68,7 +70,8 @@ public class AdminReportingController {
   }
 
   @GetMapping("/revenue.csv")
-  public void csv(@ModelAttribute AdminReportFilter query, HttpServletResponse response) throws IOException {
+  @Operation(summary = "Xuất báo cáo doanh thu")
+  public void csv(@ParameterObject @ModelAttribute AdminReportFilter query, HttpServletResponse response) throws IOException {
     var filter = filter(query);
     response.setCharacterEncoding(StandardCharsets.UTF_8.name());
     response.setContentType("text/csv");

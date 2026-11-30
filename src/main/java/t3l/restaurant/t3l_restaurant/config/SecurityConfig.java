@@ -149,7 +149,8 @@ public class SecurityConfig {
                     "isAnonymous() or hasRole('BUYER')"))
                 .requestMatchers(
                     "/", "/menu", "/about", "/contact", "/faq", "/reservations/**",
-                    "/css/**", "/fonts/**", "/images/**", "/js/*.js", "/error")
+                    "/css/**", "/fonts/**", "/images/**", "/js/*.js", "/error",
+                    "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs", "/v3/api-docs.yaml", "/v3/api-docs/**")
                 .permitAll()
                 .requestMatchers("/admin", "/admin/**")
                 .hasRole("ADMIN")

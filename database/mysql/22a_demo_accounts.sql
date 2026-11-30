@@ -9,3 +9,9 @@ INSERT INTO app_users(username, password, role, enabled, full_name) VALUES
   ('23707391', '$2a$10$M/05MyAXIqAaIFYbf2ytX.Nvp/nv8Xt7rIroffkO5G4HXWUPqgWIW', 'STAFF', TRUE, 'Nguyễn Văn Tân'),
   ('admin', '$2a$10$nqhMzelPgIBnR7rMGtAHqOTxhEH5xb6Of6X0ml1YTRQwyQao9EqKu', 'ADMIN', TRUE, 'Admin')
 ON DUPLICATE KEY UPDATE id=app_users.id;
+
+-- Tài khoản BUYER thực hành dùng để thử đặt món trước mà không cần SMTP.
+INSERT INTO app_users(username, password, role, enabled, full_name, phone, verified_phone)
+VALUES ('phone:0900000099', '$2a$10$OmuGaoiz4K6LAqnulUR9j.hkitw/U5g31ucSLZipXAvNV8UGv.O76',
+        'BUYER', TRUE, 'Nguyễn Minh An', '0900000099', '0900000099')
+ON DUPLICATE KEY UPDATE id=app_users.id;

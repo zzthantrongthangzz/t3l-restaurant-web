@@ -1,5 +1,6 @@
 package t3l.restaurant.t3l_restaurant.chat;
 
+import io.swagger.v3.oas.annotations.Parameter;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
@@ -77,7 +78,7 @@ class ChatController {
   private static final String ACTIONS = SCOPE + ".actions";
 
   @GetMapping("/session")
-  ResponseEntity<SessionView> session(HttpServletRequest request, Authentication auth, CsrfToken csrf) {
+  ResponseEntity<SessionView> session(HttpServletRequest request, Authentication auth, @Parameter(hidden = true) CsrfToken csrf) {
     var session = request.getSession();
     var customer = customers.signedInCustomer(auth);
     synchronized (session) {

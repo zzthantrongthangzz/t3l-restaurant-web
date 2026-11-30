@@ -1,5 +1,6 @@
 package t3l.restaurant.t3l_restaurant.controller;
 
+import io.swagger.v3.oas.annotations.Operation;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.time.LocalDate;
@@ -46,6 +47,7 @@ public class AdminAnalyticsController {
   }
 
   @GetMapping("/analytics.csv")
+  @Operation(summary = "Xuất báo cáo phân tích hành vi")
   public void csv(@RequestParam(defaultValue = "7") String period,
       @RequestParam(required = false) String from, @RequestParam(required = false) String to,
       @RequestParam(defaultValue = "") String actor, @RequestParam(defaultValue = "day") String grain,

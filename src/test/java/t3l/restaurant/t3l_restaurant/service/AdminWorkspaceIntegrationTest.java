@@ -66,6 +66,23 @@ class AdminWorkspaceIntegrationTest {
   }
 
   @Test
+  void documentsPublicBearerAndSessionContractsWithoutChangingAccess() throws Exception {
+    mvc.perform(get("/swagger-ui.html")).andExpect(redirectedUrl("/swagger-ui/index.html"));
+    mvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
+        .andExpect(jsonPath("$.components.securitySchemes.bearerJwt.scheme").value("bearer"))
+        .andExpect(jsonPath("$.paths['/api/auth/login'].post.responses['400']").exists())
+        .andExpect(jsonPath("$.paths['/api/auth/login'].post.responses['401']").exists())
+        .andExpect(jsonPath("$.paths['/api/staff/reservations'].get.security[0].bearerJwt").isArray())
+        .andExpect(jsonPath("$.paths['/admin/notifications/pending-bookings'].get.responses['403']").exists())
+        .andExpect(jsonPath("$.paths['/reservations/{code}/payment-status'].get.responses['404']").exists())
+        .andExpect(jsonPath("$.paths['/chat/booking-draft'].post.responses['409']").exists())
+        .andExpect(jsonPath("$.paths['/admin/revenue.csv'].get.responses['200'].content['text/csv']").exists())
+        .andExpect(jsonPath("$.paths['/admin/analytics.csv'].get.responses['200'].content['text/csv']").exists())
+        .andExpect(jsonPath("$.paths['/admin/accounts']").doesNotExist());
+    mvc.perform(get("/api/staff/reservations")).andExpect(status().isUnauthorized());
+  }
+
+  @Test
   void returnsNotFoundForAbsentAccountTableAndDish() throws Exception {
     for (String url : List.of("/admin/accounts/99999999", "/admin/inventory/99999999/edit", "/admin/dishes/99999999/edit")) {
       admin(get(url)).andExpect(status().isNotFound());
@@ -351,8 +368,8 @@ class AdminWorkspaceIntegrationTest {
   }
 
   @Test
-  void enforcesCanonicalTableCapacityAndAcceptsEightGuestsInVip() throws Exception {
-    for (var kind : java.util.Map.of("SMALL", 4, "MEDIUM", 8, "LARGE", 15, "VIP", 8).entrySet()) {
+  void enforcesCanonicalTableCapacityAndAcceptsThirtyGuestsInVip() throws Exception {
+    for (var kind : java.util.Map.of("SMALL", 4, "MEDIUM", 8, "LARGE", 15, "VIP", 30).entrySet()) {
       admin(post("/admin/inventory").param("code", "QA-" + kind.getKey()).param("classification", kind.getKey())
           .param("capacity", "10").param("active", "true")).andExpect(redirectedUrl("/admin/inventory"));
       assertEquals(kind.getValue(), jdbc.queryForObject("select capacity from restaurant_tables where code=?", Integer.class,
@@ -366,16 +383,14 @@ class AdminWorkspaceIntegrationTest {
     mvc.perform(post("/reservations/quote").with(csrf()).param("date", date).param("time", "18:00").param("guests", "15"))
         .andExpect(status().isOk()).andExpect(jsonPath("$.deposit").value("300000"));
     jdbc.update("update restaurant_tables set active=false where code in ('QA-LARGE','QA-MEDIUM')");
-    mvc.perform(post("/reservations/quote").with(csrf()).param("date", date).param("time", "18:00").param("guests", "8"))
+    mvc.perform(post("/reservations/quote").with(csrf()).param("date", date).param("time", "18:00").param("guests", "30"))
         .andExpect(status().isOk()).andExpect(jsonPath("$.deposit").value("500000"));
-    mvc.perform(post("/reservations").with(csrf()).param("date", date).param("time", "18:00").param("guests", "8")
+    mvc.perform(post("/reservations").with(csrf()).param("date", date).param("time", "18:00").param("guests", "30")
         .param("guestName", "Khách đặt phòng VIP").param("guestPhone", "0900123456").param("consentAccepted", "true"))
         .andExpect(redirectedUrlPattern("/reservations/confirmation?code=*"));
     assertEquals("QA-VIP", jdbc.queryForObject("select t.code from reservations r join restaurant_tables t on t.id=r.table_id", String.class));
     assertEquals(500000, jdbc.queryForObject("select deposit_amount from reservations", Integer.class));
-    mvc.perform(post("/reservations").with(csrf()).param("date", date).param("time", "18:00").param("guests", "9")
-        .param("guestName", "Khách đặt phòng VIP").param("guestPhone", "0900123456").param("consentAccepted", "true"))
-        .andExpect(model().attributeHasFieldErrors("form", "guests"));
+    assertEquals(30, jdbc.queryForObject("select guest_count from reservations", Integer.class));
     mvc.perform(post("/reservations").with(csrf()).param("date", date).param("time", "18:00").param("guests", "31")
         .param("guestName", "Khách đặt phòng VIP").param("guestPhone", "0900123456").param("consentAccepted", "true"))
         .andExpect(model().attributeHasFieldErrors("form", "guests"));
