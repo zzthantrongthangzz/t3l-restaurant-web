@@ -11,7 +11,12 @@ services:
     ports: !override
       - "127.0.0.1:3308:3306"
     volumes:
-      - ./database/mysql/22a_demo_accounts.sql:/docker-entrypoint-initdb.d/22a_demo_accounts.sql:ro
+      - type: bind
+        source: ./database/mysql/22a_demo_accounts.sql
+        target: /docker-entrypoint-initdb.d/22a_demo_accounts.sql
+        read_only: true
+        bind:
+          create_host_path: false
 
   mongodb:
     extends:

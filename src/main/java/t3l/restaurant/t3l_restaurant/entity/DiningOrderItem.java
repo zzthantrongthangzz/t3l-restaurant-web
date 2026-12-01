@@ -49,6 +49,10 @@ public class DiningOrderItem {
 
   public DiningOrderItem(DiningOrder order, Dish dish, int quantity, String note, boolean preordered) {
     this(order, dish.getId(), dish.getName(), dish.getPrice(), quantity, preordered);
+    changeNote(note);
+  }
+
+  public void changeNote(String note) {
     String normalized = note == null ? "" : note.strip();
     if (normalized.length() > MAX_NOTE_LENGTH || normalized.contains("\r") || normalized.contains("\n")) {
       throw new IllegalArgumentException("Ghi chú món chỉ gồm một dòng, tối đa 120 ký tự.");

@@ -17,10 +17,12 @@ import t3l.restaurant.t3l_restaurant.entity.PaymentIntent;
 import t3l.restaurant.t3l_restaurant.entity.Reservation;
 import t3l.restaurant.t3l_restaurant.entity.SepayTransfer;
 import t3l.restaurant.t3l_restaurant.repository.DiningOrderRepository;
+import t3l.restaurant.t3l_restaurant.repository.DiningPaymentRepository;
 import t3l.restaurant.t3l_restaurant.repository.PaymentIntentRepository;
 import t3l.restaurant.t3l_restaurant.repository.ReservationRepository;
 import t3l.restaurant.t3l_restaurant.repository.RestaurantTableRepository;
 import t3l.restaurant.t3l_restaurant.repository.SepayTransferRepository;
+import t3l.restaurant.t3l_restaurant.repository.UserAccountRepository;
 
 @Service
 @RequiredArgsConstructor
@@ -35,6 +37,9 @@ public class PaymentVerificationService {
   private final EmployeeActivityService activity;
   private final SepayProperties properties;
   private final ReservationSchedule schedule;
+  private final DiningOrderSettlement settlement;
+  private final DiningPaymentRepository payments;
+  private final UserAccountRepository accounts;
 
   public record Incoming(String id, String reference, String account, String direction, BigDecimal amountIn,
                          BigDecimal amountOut, String content, LocalDateTime transactionAt) {}
@@ -50,17 +55,18 @@ public class PaymentVerificationService {
         .orElseThrow(() -> new BookingException(null, "Không tìm thấy yêu cầu thanh toán."));
     // Keep the same lock order as allocation, deposit expiry and checkout.
     tables.lockInventory();
-    reservations.lockById(reservationId);
+    Reservation booking = reservations.lockById(reservationId).orElse(null);
     PaymentIntent intent = intents.lockById(intentId)
         .orElseThrow(() -> new BookingException(null, "Không tìm thấy yêu cầu thanh toán."));
     if (!belongsToIntent(intent, incoming, demo || simulation) || alreadyRecorded(incoming.id())) return;
 
-    String reason = reviewReason(intent, incoming, demo);
+    var order = intent.getOrderId() == null ? null : orders.findById(intent.getOrderId()).orElse(null);
+    String reason = reviewReason(intent, incoming, demo, booking, order);
     String transactionId = demo ? "DEMO-" + intentId + "-" + UUID.randomUUID() : incoming.id();
     transfers.saveAndFlush(new SepayTransfer(intent, transactionId, incoming.reference(), incoming.amountIn(),
         incoming.transactionAt(), reason));
     if (reason != null) {
-      if (!PaymentIntent.REVIEW_REQUIRED.equals(intent.getStatus())) {
+      if (!PaymentIntent.REVIEW_REQUIRED.equals(intent.getStatus()) && !PaymentIntent.CLOSED.equals(intent.getStatus())) {
         intent.requireReview(transactionId, incoming.reference(), incoming.account(), incoming.content(),
             incoming.transactionAt(), reason, demo);
       }
@@ -74,6 +80,20 @@ public class PaymentVerificationService {
     }
     intent.markReceived(transactionId, incoming.reference(), incoming.account(), incoming.content(),
         incoming.transactionAt(), now(), demo);
+    if (order != null && booking != null && booking.getServiceShift() != null && !demo && !simulation) {
+      completeInvoice(order, booking, intent, incoming);
+    }
+  }
+
+  private void completeInvoice(DiningOrder order, Reservation booking, PaymentIntent intent, Incoming incoming) {
+    var shift = booking.getServiceShift();
+    accounts.lockById(shift.getEmployee().getId());
+    var applied = booking.getAvailableDeposit().min(order.getTotalAmount());
+    var completedAt = now();
+    settlement.complete(order, shift, "TRANSFER", incoming.id(), applied, "SePay", incoming.transactionAt(), completedAt);
+    intent.markApplied(completedAt);
+    activity.recordSePayInvoice(order.getId(), order.getInvoiceNumber(),
+        "Thu " + intent.getAmount().toPlainString() + " đ · Khấu trừ cọc " + applied.toPlainString() + " đ");
   }
 
   @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -133,7 +153,8 @@ public class PaymentVerificationService {
         && transaction.amountIn().signum() > 0 && transaction.amountOut() != null && transaction.amountOut().signum() == 0;
   }
 
-  private String reviewReason(PaymentIntent intent, Incoming transaction, boolean demo) {
+  private String reviewReason(PaymentIntent intent, Incoming transaction, boolean demo,
+      Reservation booking, DiningOrder order) {
     if (PaymentIntent.RECEIVED.equals(intent.getStatus()) || PaymentIntent.APPLIED.equals(intent.getStatus())) {
       return "Mã thanh toán đã ghi nhận một giao dịch khác";
     }
@@ -147,8 +168,9 @@ public class PaymentVerificationService {
         intent.getAmount(), transaction.reference(), transaction.transactionAt(), demo)) {
       return "Bàn đã giải phóng hoặc lượt đặt không còn chờ khoản cọc này";
     }
-    if (PaymentIntent.INVOICE.equals(intent.getPaymentType()) && !invoiceStillPayable(intent)) {
-      return "Hóa đơn đã thay đổi trạng thái hoặc số tiền cần thanh toán";
+    if (PaymentIntent.INVOICE.equals(intent.getPaymentType())) {
+      if (!invoiceStillPayable(intent, booking, order)) return "Hóa đơn đã thay đổi trạng thái hoặc số tiền cần thanh toán";
+      if (payments.existsByTransferReference(transaction.id())) return "Mã giao dịch đã ghi nhận cho hóa đơn khác";
     }
     return null;
   }
@@ -160,10 +182,7 @@ public class PaymentVerificationService {
     return latest.filter(current -> Objects.equals(current.getId(), intent.getId())).isPresent();
   }
 
-  private boolean invoiceStillPayable(PaymentIntent intent) {
-    if (intent.getOrderId() == null || intent.getReservationId() == null) return false;
-    DiningOrder order = orders.findById(intent.getOrderId()).orElse(null);
-    Reservation booking = reservations.findOneById(intent.getReservationId()).orElse(null);
+  private boolean invoiceStillPayable(PaymentIntent intent, Reservation booking, DiningOrder order) {
     if (order == null || booking == null || !DiningOrder.FINALIZED.equals(order.getStatus())
         || !Reservation.SEATED.equals(booking.getStatus()) || !order.getReservation().getId().equals(booking.getId())) return false;
     BigDecimal due = order.getTotalAmount().subtract(booking.getAvailableDeposit().min(order.getTotalAmount()));

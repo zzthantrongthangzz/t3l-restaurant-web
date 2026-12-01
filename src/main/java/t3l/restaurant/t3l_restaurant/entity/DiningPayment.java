@@ -69,7 +69,7 @@ public class DiningPayment {
   public String getMethodLabel() {
     return switch (paymentMethod) {
       case "CASH" -> "Tiền mặt";
-      case "DEPOSIT" -> "Đã thanh toán bằng cọc";
+      case "DEPOSIT" -> depositApplied.signum() > 0 ? "Đã thanh toán bằng cọc" : "Không phát sinh thu tiền";
       default -> "Chuyển khoản";
     };
   }

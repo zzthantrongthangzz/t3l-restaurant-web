@@ -1,0 +1,86 @@
+<section xmlns:th="http://www.thymeleaf.org" th:fragment="panel" class="staff-panel pos-payment" id="checkout"
+    aria-labelledby="pos-payment-title" th:with="state=${invoicePaymentStatus.status}" data-pos-payment
+    th:attr="data-payment-status-url=@{/staff/orders/{id}/payment-status(id=${booking.id})},
+             data-payment-state=${state},data-payment-code=${invoicePaymentStatus.paymentCode},
+             data-invoice-version=${invoicePaymentStatus.invoiceVersion}">
+  <th:block th:if="${paid}">
+    <h2 id="pos-payment-title" class="pos-paid-title">
+      <svg th:replace="~{staff/fragments/shell :: icon('check')}"></svg> Thanh toán thành công
+    </h2>
+    <dl class="pos-totals">
+      <div><dt>Mã hóa đơn</dt><dd th:text="${order.invoiceNumber}"></dd></div>
+      <div><dt>Đã thu tại bàn</dt><dd th:text="${#numbers.formatInteger(payment.amount, 1, 'POINT') + ' đ'}"></dd></div>
+      <div><dt>Phương thức</dt><dd th:text="${payment.methodLabel}"></dd></div>
+      <div><dt>Thời điểm</dt><dd th:text="${#temporals.format(payment.paidAt, 'dd/MM/yyyy HH:mm')}"></dd></div>
+      <div th:if="${payment.transferReference != null}"><dt>Mã giao dịch</dt><dd th:text="${payment.transferReference}"></dd></div>
+    </dl>
+    <a class="staff-button is-outline" th:href="@{/staff/orders}">Về danh sách bàn đang phục vụ</a>
+  </th:block>
+  <th:block th:unless="${paid}">
+    <h2 id="pos-payment-title">Theo dõi thanh toán</h2>
+    <div class="pos-qr-panel" th:if="${payable}">
+      <h3><svg th:replace="~{staff/fragments/shell :: icon('receipt')}"></svg> Chuyển khoản QR</h3>
+      <div class="pos-qr-body">
+        <img th:if="${state == 'WAITING' and invoiceCheckout != null and invoiceCheckout.hasQr()}" data-pos-payment-qr
+            th:src="${invoiceCheckout.qrUrl}" alt="Mã QR chuyển khoản hóa đơn" width="144" height="144" />
+        <p class="staff-muted" data-pos-qr-error role="status" hidden>Không tải được mã QR. Tải lại trang để thử lại.</p>
+        <strong class="pos-payment-amount" th:text="${#numbers.formatInteger(view.balance, 1, 'POINT') + ' đ'}"></strong>
+        <p class="pos-payment-state" th:attr="data-status=${state}" role="status" th:text="${invoicePaymentStatus.label}"></p>
+        <p class="staff-muted" th:if="${state == 'WAITING'}">Tự động xác minh giao dịch qua SePay</p>
+        <div th:if="${state == 'WAITING' and invoiceCheckout != null}" class="pos-payment-code">
+          <span>Nội dung chuyển khoản</span>
+          <strong data-payment-code th:text="${invoiceCheckout.intent.paymentCode}"></strong>
+          <button class="staff-button is-outline" type="button" data-copy-payment-code>Sao chép</button>
+        </div>
+      </div>
+      <form th:if="${seated and qrIssuing and (state == 'EXPIRED' or state == 'NEEDS_QR' or state == 'CLOSED')}"
+          th:action="@{/staff/orders/{id}/payment-intent(id=${booking.id})}" method="post" data-partial-submit>
+        <button type="submit" class="staff-button is-outline">Tạo mã QR</button>
+      </form>
+      <form th:if="${seated and state == 'RECEIVED' and invoicePaymentStatus.confirmEnabled}"
+          th:action="@{/staff/orders/{id}/pay(id=${booking.id})}" method="post" data-partial-submit>
+        <input type="hidden" name="method" value="TRANSFER" />
+        <input type="hidden" name="paymentCode" th:value="${invoicePaymentStatus.paymentCode}" />
+        <button type="submit" class="staff-button is-outline">Ghi nhận giao dịch SePay đã xác minh</button>
+      </form>
+    </div>
+    <form class="pos-cash" th:if="${payable and seated}" data-pos-cash
+        th:attr="data-balance=${view.balance.toPlainString()}"
+        th:action="@{/staff/orders/{id}/pay(id=${booking.id})}" method="post" data-partial-submit>
+      <h3><svg th:replace="~{staff/fragments/shell :: icon('ticket')}"></svg> Thanh toán tiền mặt</h3>
+      <input type="hidden" name="method" value="CASH" />
+      <input type="hidden" name="expectedBalance" th:value="${view.balance.toPlainString()}" />
+      <fieldset th:disabled="${!invoicePaymentStatus.cashBlockReason.isEmpty()}">
+        <label class="staff-field" for="pos-tendered">Tiền khách đưa</label>
+        <div class="pos-cash-input staff-field">
+          <input id="pos-tendered" name="tendered" type="text" inputmode="numeric" pattern="[0-9]{1,16}"
+              maxlength="16" autocomplete="off" required aria-describedby="pos-cash-feedback" />
+          <span aria-hidden="true">đ</span>
+        </div>
+        <div class="pos-cash-suggestions" aria-label="Mức tiền gợi ý" hidden></div>
+        <p id="pos-cash-feedback" class="pos-cash-change" aria-live="polite">
+          <span>Tiền thối lại</span><output for="pos-tendered">—</output>
+        </p>
+        <label class="staff-checkbox"><input id="pos-cash-received" type="checkbox" name="received" value="true" required />
+          Tôi đã nhận đủ tiền mặt
+        </label>
+        <button class="staff-button pos-icon-link" type="submit">
+          <svg th:replace="~{staff/fragments/shell :: icon('check')}"></svg> Xác nhận thu tiền mặt
+        </button>
+      </fieldset>
+      <p class="staff-muted" role="status" th:if="${!invoicePaymentStatus.cashBlockReason.isEmpty()}"
+          th:text="${invoicePaymentStatus.cashBlockReason}"></p>
+    </form>
+    <form class="pos-cash" th:if="${!payable and seated}"
+        th:action="@{/staff/orders/{id}/pay(id=${booking.id})}" method="post" data-partial-submit>
+      <h3>Không còn tiền cần thu</h3>
+      <p class="staff-muted" th:if="${view.depositApplied.signum() > 0}">Tiền cọc đã được khấu trừ vào hóa đơn.</p>
+      <input type="hidden" name="method" value="DEPOSIT" />
+      <input type="hidden" name="expectedBalance" value="0" />
+      <input type="hidden" name="received" value="true" />
+      <button class="staff-button" type="submit" th:disabled="${!invoicePaymentStatus.cashBlockReason.isEmpty()}">Hoàn tất thanh toán</button>
+      <p class="staff-muted" role="status" th:if="${!invoicePaymentStatus.cashBlockReason.isEmpty()}"
+          th:text="${invoicePaymentStatus.cashBlockReason}"></p>
+    </form>
+  </th:block>
+</section>

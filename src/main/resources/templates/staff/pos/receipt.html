@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org"
+    th:with="order=${view.order},booking=${view.booking},payment=${view.payment},paid=${payment != null},
+             showQr=${!paid and invoicePaymentStatus.status == 'WAITING' and invoiceCheckout != null and invoiceCheckout.hasQr()}">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <title th:text="${order.invoiceNumber + ' | T3L Restaurant'}">Hóa đơn | T3L Restaurant</title>
+    <link rel="stylesheet" th:href="@{/css/staff-receipt.css}" />
+    <script th:src="@{/js/staff-receipt.js}" defer></script>
+  </head>
+  <body>
+    <div class="receipt-controls">
+      <button type="button" data-receipt-print th:text="${paid ? 'In biên nhận thanh toán' : 'In hóa đơn tính tiền'}"></button>
+      <a th:href="@{/staff/orders/{id}(id=${booking.id})}">Về hóa đơn</a>
+      <p role="alert" data-receipt-error hidden></p>
+    </div>
+    <main class="receipt" th:attr="data-auto-print=${autoPrint},
+         data-status-url=@{/staff/orders/{id}/payment-status(id=${booking.id})},
+         data-payment-state=${invoicePaymentStatus.status},data-payment-code=${invoicePaymentStatus.paymentCode},
+         data-invoice-version=${invoicePaymentStatus.invoiceVersion}">
+      <header class="receipt-center receipt-brand">
+        <strong class="receipt-logo" aria-hidden="true">T3L.</strong>
+        <strong>T3L RESTAURANT</strong>
+        <address th:text="${@restaurantInfo.address}"></address>
+        <p th:if="${!@restaurantInfo.phone.isBlank()}" th:text="${@restaurantInfo.phone}"></p>
+      </header>
+      <section class="receipt-section">
+        <h1 class="receipt-center" th:text="${paid ? 'BIÊN NHẬN THANH TOÁN' : 'HÓA ĐƠN TÍNH TIỀN'}"></h1>
+        <dl class="receipt-meta">
+          <div><dt>Mã hóa đơn</dt><dd th:text="${order.invoiceNumber}"></dd></div>
+          <div><dt>Thời gian lập</dt><dd th:text="${#temporals.format(order.finalizedAt, 'dd/MM/yyyy HH:mm')}"></dd></div>
+          <div th:if="${booking.table != null}"><dt>Bàn</dt><dd th:text="${booking.table.code + ' · ' + booking.guestCount + ' khách'}"></dd></div>
+          <div><dt>Khách hàng</dt><dd th:text="${booking.guestName}"></dd></div>
+          <div th:unless="${#strings.isEmpty(view.receiptEmployee)}"><dt>Nhân viên</dt><dd th:text="${view.receiptEmployee}"></dd></div>
+        </dl>
+      </section>
+      <table class="receipt-section receipt-items">
+        <thead><tr><th scope="col">Tên món / SL × Đơn giá</th><th scope="col">Thành tiền (đ)</th></tr></thead>
+        <tbody>
+          <tr th:each="item : ${order.items}" th:unless="${item.cancelled}">
+            <td>
+              <strong th:text="${item.dishName}"></strong>
+              <span th:text="${item.quantity + ' × ' + #numbers.formatInteger(item.unitPrice, 1, 'POINT')}"></span>
+            </td>
+            <td th:text="${#numbers.formatInteger(item.amount, 1, 'POINT')}"></td>
+          </tr>
+        </tbody>
+      </table>
+      <dl class="receipt-section receipt-totals">
+        <div><dt>Tổng tiền món</dt><dd th:text="${#numbers.formatInteger(order.currentTotal, 1, 'POINT') + ' đ'}"></dd></div>
+        <div th:if="${order.voucherCode != null}"><dt>Voucher</dt><dd th:text="${order.voucherCode}"></dd></div>
+        <div><dt>Giảm giá</dt><dd th:text="${(order.voucherDiscount.signum() > 0 ? '−' : '') + #numbers.formatInteger(order.voucherDiscount, 1, 'POINT') + ' đ'}"></dd></div>
+        <div><dt>Tiền cọc khấu trừ</dt><dd th:text="${(view.depositApplied.signum() > 0 ? '−' : '') + #numbers.formatInteger(view.depositApplied, 1, 'POINT') + ' đ'}"></dd></div>
+      </dl>
+      <section class="receipt-section receipt-center receipt-amount">
+        <h2 th:text="${paid ? 'TỔNG ĐÃ THANH TOÁN' : 'CÒN PHẢI THANH TOÁN'}"></h2>
+        <strong th:text="${#numbers.formatInteger(paid ? view.total : view.balance, 1, 'POINT') + ' đ'}"></strong>
+      </section>
+      <section class="receipt-center receipt-qr" th:if="${showQr}">
+        <img data-receipt-qr th:src="${invoiceCheckout.qrUrl}" alt="Mã QR chuyển khoản hóa đơn" width="260" height="260" />
+        <h2>QUÉT QR ĐỂ THANH TOÁN</h2>
+        <p>Nội dung chuyển khoản</p>
+        <strong th:text="${invoiceCheckout.intent.paymentCode}"></strong>
+      </section>
+      <section class="receipt-section receipt-center receipt-status">
+        <h2 th:text="${paid ? 'ĐÃ THANH TOÁN' : 'CHƯA THANH TOÁN'}"></h2>
+        <th:block th:if="${paid}">
+          <p th:text="${payment.methodLabel + ' · ' + #temporals.format(payment.paidAt, 'dd/MM/yyyy HH:mm')}"></p>
+          <p th:text="${'Đã thu tại bàn: ' + #numbers.formatInteger(payment.amount, 1, 'POINT') + ' đ'}"></p>
+        </th:block>
+        <p th:if="${!paid and !showQr and view.balance.signum() > 0}">Vui lòng liên hệ nhân viên để thanh toán.</p>
+        <p>Cảm ơn và hẹn gặp lại!</p>
+      </section>
+    </main>
+  </body>
+</html>

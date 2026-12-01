@@ -48,9 +48,11 @@ public class PaymentIntentService {
                                       String reservationStatus, String checkoutVersion) {}
   public record CustomerDeposit(CustomerDepositStatus status, Checkout checkout, boolean qrRequired) {}
   public record InvoicePaymentStatus(String status, String label, boolean confirmEnabled, long remainingSeconds,
-                                     String cashBlockReason) {}
+                                     String cashBlockReason, String paymentCode, String invoiceVersion) {}
 
   public boolean usesQr() { return properties.paymentReady() || properties.demoAllowed(); }
+
+  public boolean liveInvoiceQr() { return properties.paymentReady(); }
 
   public boolean usesDepositQr(Reservation booking) {
     if (!booking.isDepositOutstanding()) return false;
@@ -168,8 +170,12 @@ public class PaymentIntentService {
     if (!Reservation.SEATED.equals(booking.getStatus()) || !DiningOrder.FINALIZED.equals(order.getStatus())) {
       throw new BookingException(null, "Chỉ tạo QR cho hóa đơn đã chốt của bàn đang phục vụ.");
     }
-    BigDecimal applied = booking.getAvailableDeposit().min(order.getTotalAmount());
-    BigDecimal balance = order.getTotalAmount().subtract(applied);
+    return issueInvoice(booking, order);
+  }
+
+  // All issuers hold the reservation lock, including the staff checkout and voucher flows.
+  PaymentIntent issueInvoice(Reservation booking, DiningOrder order) {
+    BigDecimal balance = invoiceBalance(booking, order);
     if (balance.signum() <= 0) throw new BookingException(null, "Hóa đơn đã được tiền cọc thanh toán đủ.");
 
     var current = intents.findFirstByPaymentTypeAndOrderIdAndStatusInOrderByIdDesc(
@@ -180,15 +186,33 @@ public class PaymentIntentService {
     }
     if (current.isPresent() && current.get().getAmount().compareTo(balance) == 0) return current.get();
     if (current.filter(intent -> PaymentIntent.RECEIVED.equals(intent.getStatus())).isPresent()) {
-      throw new BookingException(null, "Hóa đơn đã nhận giao dịch cần được nhân viên xác nhận trước.");
+      throw new BookingException(null, "SePay đã xác minh giao dịch cho hóa đơn này.");
     }
     if (current.filter(intent -> PaymentIntent.REVIEW_REQUIRED.equals(intent.getStatus())).isPresent()) {
       throw new BookingException(null, "Giao dịch cần được nhà hàng đối soát trước khi tạo mã QR mới.");
     }
     current.ifPresent(PaymentIntent::close);
     LocalDateTime now = now();
-    return create(PaymentIntent.INVOICE, reservationId, order.getId(), balance, now,
+    return create(PaymentIntent.INVOICE, booking.getId(), order.getId(), balance, now,
         now.plusMinutes(properties.invoicePaymentMinutes()));
+  }
+
+  void issueLiveInvoiceIfDue(Reservation booking, DiningOrder order) {
+    if (liveInvoiceQr() && invoiceBalance(booking, order).signum() > 0) issueInvoice(booking, order);
+  }
+
+  void replaceAfterReprice(Reservation booking, DiningOrder order) {
+    var current = intents.findFirstByPaymentTypeAndOrderIdOrderByIdDesc(PaymentIntent.INVOICE, order.getId()).orElse(null);
+    if (current != null && current.getAmount().compareTo(invoiceBalance(booking, order)) != 0) {
+      String blocked = invoiceManualBlockReason(current);
+      if (!blocked.isEmpty()) throw new BookingException("voucherCode", blocked);
+      current.close();
+    }
+    issueLiveInvoiceIfDue(booking, order);
+  }
+
+  private BigDecimal invoiceBalance(Reservation booking, DiningOrder order) {
+    return order.getTotalAmount().subtract(booking.getAvailableDeposit().min(order.getTotalAmount()));
   }
 
   @Transactional(readOnly = true)
@@ -275,6 +299,9 @@ public class PaymentIntentService {
     if (PaymentIntent.RECEIVED.equals(intent.getStatus())) {
       return new PaymentStatus("RECEIVED", "Đã xác minh đủ tiền – chờ nhân viên xác nhận", true, 0);
     }
+    if (PaymentIntent.CLOSED.equals(intent.getStatus())) {
+      return new PaymentStatus("CLOSED", "Mã thanh toán đã đóng", false, 0);
+    }
     LocalDateTime now = now();
     if (!now.isBefore(intent.getExpiresAt())) {
       if (PaymentIntent.PENDING.equals(intent.getStatus()) && properties.reconciliationCutoff(now).isBefore(intent.getExpiresAt())) {
@@ -291,7 +318,31 @@ public class PaymentIntentService {
     var intent = checkout == null ? null : checkout.intent();
     var status = intentStatus(intent);
     return new InvoicePaymentStatus(status.status(), status.label(), status.confirmEnabled(), status.remainingSeconds(),
-        invoiceManualBlockReason(intent));
+        invoiceManualBlockReason(intent), intent == null ? "" : intent.getPaymentCode(), "");
+  }
+
+  @Transactional(readOnly = true)
+  public InvoicePaymentStatus posInvoiceStatus(DiningOrderService.OrderView view, Checkout checkout) {
+    String version = view.order() == null ? "" : view.order().getFinalizedAt() + "|" + view.getBalance().toPlainString();
+    if (view.payment() != null) {
+      return new InvoicePaymentStatus("PAID", "Đã thanh toán", false, 0, "", "", version);
+    }
+    if (view.order() == null || !DiningOrder.FINALIZED.equals(view.order().getStatus())) {
+      return new InvoicePaymentStatus("NOT_FINALIZED", "Hóa đơn chưa chốt", false, 0, "", "", version);
+    }
+    var status = invoiceStatus(checkout);
+    if (view.getBalance().signum() == 0) {
+      return new InvoicePaymentStatus("NO_BALANCE", "Không còn tiền cần thu", false, 0,
+          status.cashBlockReason(), status.paymentCode(), version);
+    }
+    if (checkout == null || (PaymentIntent.PENDING.equals(checkout.intent().getStatus())
+        && (!checkout.hasQr() || checkout.intent().getAmount().compareTo(view.getBalance()) != 0))) {
+      return new InvoicePaymentStatus(liveInvoiceQr() ? "NEEDS_QR" : "UNAVAILABLE",
+          liveInvoiceQr() ? "Chưa có mã QR cho số tiền hiện tại" : "Chuyển khoản QR chưa khả dụng",
+          false, 0, status.cashBlockReason(), status.paymentCode(), version);
+    }
+    return new InvoicePaymentStatus(status.status(), status.label(), status.confirmEnabled(), status.remainingSeconds(),
+        status.cashBlockReason(), status.paymentCode(), version);
   }
 
   public String invoiceManualBlockReason(PaymentIntent intent) {

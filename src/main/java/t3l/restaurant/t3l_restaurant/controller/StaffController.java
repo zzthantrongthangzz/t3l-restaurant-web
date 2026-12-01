@@ -455,21 +455,41 @@ public class StaffController {
   public String order(@PathVariable Long id, Model model) {
     var view = requireBooking(id);
     model.addAttribute("view", view);
-    var availableDishes = dishes.findByAvailableTrueOrderByCategoryNameAscNameAsc();
+    boolean pos = "/staff".equals(operationsBase());
+    boolean editable = Reservation.SEATED.equals(view.booking().getStatus())
+        && (view.order() == null || DiningOrder.DRAFT.equals(view.order().getStatus()));
+    var availableDishes = !pos || editable ? dishes.findByAvailableTrueOrderByCategoryNameAscNameAsc() : List.<Dish>of();
     model.addAttribute("dishes", availableDishes);
     var checkout = paymentIntents.invoiceCheckout(id);
-    var status = paymentIntents.invoiceStatus(checkout);
+    var status = pos ? paymentIntents.posInvoiceStatus(view, checkout) : paymentIntents.invoiceStatus(checkout);
     model.addAttribute("invoiceCheckout", checkout);
     model.addAttribute("invoicePaymentStatus", status);
     model.addAttribute("sepayReviews", paymentVerification.reviews(id, PaymentIntent.INVOICE));
     model.addAttribute("demoEnabled", sepay.demoAllowed());
-    model.addAttribute("qrIssuing", paymentIntents.usesQr());
+    model.addAttribute("qrIssuing", pos ? paymentIntents.liveInvoiceQr() : paymentIntents.usesQr());
     model.addAttribute("qrPayments", paymentIntents.usesQr() || !status.cashBlockReason().isEmpty());
-    if ("/admin".equals(operationsBase())) return "staff/order";
+    if (!pos) return "staff/order";
 
     model.addAttribute("staffPos", true);
     model.addAttribute("dishCategories", availableDishes.stream().map(Dish::getCategoryName).distinct().toList());
     return "staff/pos/order";
+  }
+
+  @GetMapping("/orders/{id}/receipt")
+  public String receipt(@PathVariable Long id, @RequestParam(defaultValue = "false") boolean print,
+      HttpServletResponse response, Model model) {
+    if (!"/staff".equals(operationsBase())) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+    var view = requireBooking(id);
+    if (view.order() == null || !List.of(DiningOrder.FINALIZED, DiningOrder.PAID).contains(view.order().getStatus())) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Chỉ in hóa đơn đã chốt.");
+    }
+    var checkout = paymentIntents.invoiceCheckout(id);
+    response.setHeader("Cache-Control", "no-store");
+    model.addAttribute("view", view);
+    model.addAttribute("invoiceCheckout", checkout);
+    model.addAttribute("invoicePaymentStatus", paymentIntents.posInvoiceStatus(view, checkout));
+    model.addAttribute("autoPrint", print);
+    return "staff/pos/receipt";
   }
 
   @PostMapping("/orders/{id}/open")
@@ -498,37 +518,54 @@ public class StaffController {
         });
   }
 
+  @PostMapping("/orders/{id}/items/{itemId}/note")
+  public String updateOrderItemNote(@PathVariable Long id, @PathVariable Long itemId,
+      @RequestParam(defaultValue = "") String note, RedirectAttributes redirect) {
+    return action(redirect, ORDERS + "/" + id, "Đã lưu ghi chú món.", () -> orders.note(id, itemId, note));
+  }
+
   @PostMapping("/orders/{id}/voucher")
   public String voucher(@PathVariable Long id,@RequestParam(defaultValue="") String code,
       @RequestParam String operation,RedirectAttributes redirect) {
-    return action(redirect,ORDERS+"/"+id,"Đã cập nhật voucher.",() -> orders.voucher(id,code,operation));
+    return action(redirect, ORDERS + "/" + id, "Đã cập nhật voucher.",
+        () -> orders.voucher(id, code, operation, "/staff".equals(operationsBase())));
   }
 
   @PostMapping("/orders/{id}/finalize")
   public String finalizeOrder(@PathVariable Long id, RedirectAttributes redirect) {
-    return action(redirect, ORDERS + "/" + id, "Đã chốt hóa đơn.", () -> orders.finalizeOrder(id));
+    boolean pos = "/staff".equals(operationsBase());
+    return action(redirect, ORDERS + "/" + id, "Đã chốt hóa đơn.", () -> orders.finalizeOrder(id, pos));
   }
 
   @PostMapping("/orders/{id}/pay")
   public String pay(@PathVariable Long id, @RequestParam String method, @RequestParam(required = false) String paymentCode,
       @RequestParam(required = false) String reference,
+      @RequestParam(required = false) BigDecimal tendered,
+      @RequestParam(required = false) BigDecimal expectedBalance,
       @RequestParam(defaultValue = "false") boolean received, Authentication actor, RedirectAttributes redirect) {
+    boolean pos = "/staff".equals(operationsBase());
     if ("TRANSFER".equals(method) && paymentCode != null && !paymentCode.isBlank()) {
       return action(redirect, ORDERS + "/" + id, "Đã xác nhận thanh toán chuyển khoản.",
-          () -> orders.collectVerifiedTransfer(id, paymentCode, actor.getName()));
+          () -> orders.collectVerifiedTransfer(id, paymentCode, pos, actor.getName()));
     }
     return action(redirect, ORDERS + "/" + id, "Đã xác nhận thanh toán.",
-        () -> orders.collect(id, method, reference, received, actor.getName()));
+        () -> orders.collect(id, method, reference, received, tendered, expectedBalance, pos, actor.getName()));
   }
 
   @PostMapping("/orders/{id}/payment-intent")
   public String createInvoicePayment(@PathVariable Long id, Authentication actor, RedirectAttributes redirect) {
     return action(redirect, ORDERS + "/" + id, "Đã tạo QR cho số tiền còn phải thanh toán.",
-        () -> paymentIntents.ensureInvoiceIntent(id, actor.getName()));
+        () -> {
+          if ("/staff".equals(operationsBase()) && !paymentIntents.liveInvoiceQr()) {
+            throw new BookingException(null, "SePay chưa sẵn sàng để tạo mã QR mới.");
+          }
+          paymentIntents.ensureInvoiceIntent(id, actor.getName());
+        });
   }
 
   @PostMapping("/orders/{id}/payment-demo")
   public String demoInvoicePayment(@PathVariable Long id, Authentication actor, RedirectAttributes redirect) {
+    if ("/staff".equals(operationsBase())) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
     return action(redirect, ORDERS + "/" + id, "Đã ghi nhận thanh toán hóa đơn.", () -> {
       var checkout = paymentIntents.invoiceCheckout(id);
       if (checkout == null) throw new BookingException(null, "Hãy tạo mã QR trước khi giả lập thanh toán.");
@@ -539,7 +576,10 @@ public class StaffController {
   @GetMapping("/orders/{id}/payment-status")
   @ResponseBody
   public PaymentIntentService.InvoicePaymentStatus invoicePaymentStatus(@PathVariable Long id) {
-    return paymentIntents.invoiceStatus(paymentIntents.invoiceCheckout(id));
+    var checkout = paymentIntents.invoiceCheckout(id);
+    if ("/admin".equals(operationsBase())) return paymentIntents.invoiceStatus(checkout);
+    var view = orders.view(id);
+    return view == null ? paymentIntents.invoiceStatus(checkout) : paymentIntents.posInvoiceStatus(view, checkout);
   }
 
   @GetMapping("/shift")

@@ -70,9 +70,7 @@ window.t3lPage.register(({ signal, state }) => {
     const control = document.getElementById(saved.focus);
     if (control && !control.disabled) control.focus({ preventScroll: true });
     else if (saved.focus === 'pos-finalize') {
-      const collect = main.querySelector('#pos-collect');
-      collect?.focus({ preventScroll: true });
-      if (collect) main.querySelector('#checkout')?.scrollIntoView({ block: 'nearest' });
+      main.querySelector('#pos-print')?.focus();
     }
   }
 
@@ -90,4 +88,79 @@ window.t3lPage.register(({ signal, state }) => {
       event.stopImmediatePropagation();
     }
   }, { capture: true, signal });
+
+  const cash = main.querySelector('[data-pos-cash]');
+  if (cash) {
+    const due = BigInt(cash.dataset.balance);
+    const input = cash.elements.tendered;
+    const received = cash.elements.received;
+    const submit = cash.querySelector('button[type=submit]');
+    const suggestions = cash.querySelector('.pos-cash-suggestions');
+    const output = cash.querySelector('output');
+    const maximum = 9999999999999999n;
+    const money = value => new Intl.NumberFormat('vi-VN').format(value) + ' đ';
+    const roundUp = unit => ((due + unit - 1n) / unit) * unit;
+    const suggested = [...new Set([roundUp(10_000n), roundUp(50_000n), roundUp(100_000n),
+      roundUp(100_000n) + 100_000n, roundUp(500_000n)])]
+      .filter(value => value <= maximum).sort((a, b) => a < b ? -1 : 1).slice(0, 3);
+    const update = () => {
+      const validInput = /^[0-9]{1,16}$/.test(input.value);
+      const tendered = validInput ? BigInt(input.value) : 0n;
+      const sufficient = validInput && tendered >= due;
+      output.value = sufficient ? money(tendered - due) : validInput ? 'Chưa đủ tiền' : '—';
+      input.setCustomValidity(validInput && !sufficient ? 'Tiền khách đưa chưa đủ.' : '');
+      submit.disabled = !sufficient || !received.checked;
+    };
+    for (const amount of suggested) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'staff-button is-outline';
+      button.textContent = money(amount);
+      button.addEventListener('click', () => {
+        input.value = amount.toString();
+        received.checked = false;
+        update();
+      }, { signal });
+      suggestions.append(button);
+    }
+    suggestions.hidden = !suggested.length;
+    input.addEventListener('input', () => { received.checked = false; update(); }, { signal });
+    received.addEventListener('change', update, { signal });
+    update();
+  }
+
+  const payment = main.querySelector('[data-pos-payment]');
+  if (!payment || payment.dataset.paymentState === 'PAID') return;
+  const qr = payment.querySelector('[data-pos-payment-qr]');
+  if (qr) {
+    const showQrError = () => {
+      qr.hidden = true;
+      payment.querySelector('[data-pos-qr-error]').hidden = false;
+    };
+    qr.addEventListener('error', showQrError, { signal });
+    if (qr.complete && !qr.naturalWidth) showQrError();
+  }
+  let polling = false;
+  const poll = async () => {
+    if (polling || document.hidden || main.hasAttribute('aria-busy')) return;
+    polling = true;
+    try {
+      const response = await fetch(payment.dataset.paymentStatusUrl, {
+        cache: 'no-store', headers: { Accept: 'application/json' }, signal
+      });
+      if (!response.ok || response.redirected) return;
+      const current = await response.json();
+      if (!signal.aborted && !main.hasAttribute('aria-busy') && (current.status !== payment.dataset.paymentState
+          || current.paymentCode !== (payment.dataset.paymentCode ?? '') || current.invoiceVersion !== payment.dataset.invoiceVersion)) {
+        location.reload();
+      }
+    } catch {
+      // Keep the last verified state visible until the next status refresh.
+    } finally {
+      polling = false;
+    }
+  };
+  const timer = window.setInterval(poll, 5000);
+  signal.addEventListener('abort', () => window.clearInterval(timer), { once: true });
+  document.addEventListener('visibilitychange', poll, { signal });
 });

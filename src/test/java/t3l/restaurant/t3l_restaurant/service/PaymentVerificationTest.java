@@ -9,10 +9,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import t3l.restaurant.t3l_restaurant.entity.PaymentIntent;
 import t3l.restaurant.t3l_restaurant.repository.DiningOrderRepository;
+import t3l.restaurant.t3l_restaurant.repository.DiningPaymentRepository;
 import t3l.restaurant.t3l_restaurant.repository.PaymentIntentRepository;
 import t3l.restaurant.t3l_restaurant.repository.ReservationRepository;
 import t3l.restaurant.t3l_restaurant.repository.RestaurantTableRepository;
 import t3l.restaurant.t3l_restaurant.repository.SepayTransferRepository;
+import t3l.restaurant.t3l_restaurant.repository.UserAccountRepository;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.*;
@@ -31,7 +33,8 @@ class PaymentVerificationTest {
       AMOUNT, NOW.minusMinutes(1), NOW.plusMinutes(5));
   private final PaymentVerificationService verification = new PaymentVerificationService(
       intents, reservations, tables, mock(DiningOrderRepository.class), transfers, bookings,
-      mock(EmployeeActivityService.class), properties, schedule);
+      mock(EmployeeActivityService.class), properties, schedule, mock(DiningOrderSettlement.class),
+      mock(DiningPaymentRepository.class), mock(UserAccountRepository.class));
 
   @BeforeEach
   void prepare() {

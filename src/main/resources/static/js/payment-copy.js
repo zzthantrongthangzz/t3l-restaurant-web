@@ -1,7 +1,7 @@
 window.t3lPage.register(() => {
   document.querySelectorAll('[data-copy-payment-code]').forEach((button) => {
     button.addEventListener('click', async () => {
-      const panel = button.closest('[data-invoice-payment]');
+      const panel = button.closest('[data-invoice-payment], [data-pos-payment]');
       const code = panel?.querySelector('[data-payment-code]')?.textContent?.trim();
       if (!code) return;
       try {

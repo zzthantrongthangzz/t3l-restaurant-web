@@ -31,20 +31,22 @@ import t3l.restaurant.t3l_restaurant.repository.PaymentIntentRepository;
 public class DiningOrderService {
   private final ReservationRepository reservations;
   private final RestaurantTableRepository tables;
-  private final ReservationService bookingService;
   private final DiningOrderRepository orders;
   private final DiningPaymentRepository payments;
   private final DishRepository dishes;
   private final StaffShiftService shifts;
   private final ReservationSchedule schedule;
   private final PaymentIntentRepository paymentIntents;
-  private final ReservationEmailQueue emails;
+  private final DiningOrderSettlement settlement;
   private final PaymentReferences references;
   private final PaymentIntentService qrPayments;
   private final VoucherService vouchers;
   private final EmployeeActivityService activity;
 
-  public record OrderView(Reservation booking, DiningOrder order, DiningPayment payment) {
+  public record OrderView(Reservation booking, DiningOrder order, DiningPayment payment, String receiptEmployee) {
+    public OrderView(Reservation booking, DiningOrder order, DiningPayment payment) {
+      this(booking, order, payment, order == null ? "" : order.getOpenedBy());
+    }
     public BigDecimal getTotal() { return orderTotal(order); }
     public BigDecimal getDepositApplied() { return payment == null ? booking.getAvailableDeposit().min(getTotal()) : payment.getDepositApplied(); }
     public BigDecimal getBalance() { return payment == null ? getTotal().subtract(getDepositApplied()) : BigDecimal.ZERO; }
@@ -80,7 +82,12 @@ public class DiningOrderService {
     if (booking == null) return null;
     DiningOrder order = orders.findByReservation_Id(reservationId).orElse(null);
     DiningPayment payment = order == null ? null : payments.findByOrder_Id(order.getId()).orElse(null);
-    return new OrderView(booking, order, payment);
+    String employee = order == null ? "" : order.getOpenedBy();
+    if ("CUSTOMER".equals(employee)) {
+      employee = booking.getServiceShift() == null ? ""
+          : booking.getServiceShift().getEmployee().getUsername();
+    }
+    return new OrderView(booking, order, payment, employee);
   }
 
   @PreAuthorize("hasAnyRole('STAFF', 'ADMIN') and #actor == authentication.name")
@@ -145,8 +152,18 @@ public class DiningOrderService {
     return voucherChanged;
   }
 
+  @Transactional(isolation = Isolation.READ_COMMITTED)
+  public void note(Long reservationId, Long itemId, String note) {
+    var order = draft(reservationId);
+    var item = order.getItems().stream().filter(line -> line.getId().equals(itemId)).findFirst()
+        .orElseThrow(() -> new BookingException(null, "Không tìm thấy món trong hóa đơn này."));
+    if (item.isCancelled()) throw new BookingException(null, "Món này đã bị hủy.");
+    item.changeNote(note);
+    activity.record("Cập nhật ghi chú món", "DINING_ORDER_ITEM", item.getId(), order.getInvoiceNumber(), item.getDishName());
+  }
+
   @Transactional(isolation=Isolation.READ_COMMITTED)
-  public void voucher(Long reservationId, String code, String operation) {
+  public void voucher(Long reservationId, String code, String operation, boolean pos) {
     Reservation booking=lockBooking(reservationId);
     requireSeated(booking);
     DiningOrder order=requireOrder(reservationId);
@@ -158,10 +175,13 @@ public class DiningOrderService {
       throw new BookingException("voucherCode","Hóa đơn đã giữ một voucher. Chọn thay mã hoặc gỡ mã hiện tại.");
     if (!"remove".equals(operation) && (code==null || code.isBlank()))
       throw new BookingException("voucherCode","Hãy nhập mã voucher.");
-    vouchers.guardInvoice(order);
+    if (!pos) vouchers.guardInvoice(order);
     String previousCode = order.getVoucherCode();
     vouchers.change(order,booking,"remove".equals(operation) ? "" : code,order.getCurrentTotal());
-    if (DiningOrder.FINALIZED.equals(order.getStatus())) order.finalizeOrder(now());
+    if (DiningOrder.FINALIZED.equals(order.getStatus())) {
+      order.finalizeOrder(now());
+      if (pos) qrPayments.replaceAfterReprice(booking, order);
+    }
     String action = "remove".equals(operation) ? "Gỡ voucher hóa đơn"
         : previousCode == null ? "Áp dụng voucher hóa đơn" : "Thay voucher hóa đơn";
     activity.record(action, "DINING_ORDER", order.getId(), order.getInvoiceNumber(),
@@ -170,7 +190,7 @@ public class DiningOrderService {
   }
 
   @Transactional(isolation = Isolation.READ_COMMITTED)
-  public void finalizeOrder(Long reservationId) {
+  public void finalizeOrder(Long reservationId, boolean pos) {
     Reservation booking = lockBooking(reservationId);
     requireSeated(booking);
     DiningOrder order = requireOrder(reservationId);
@@ -180,17 +200,19 @@ public class DiningOrderService {
     }
     if (order.getCurrentTotal().precision() > 16) throw new BookingException(null, "Tổng hóa đơn vượt giới hạn.");
     order.finalizeOrder(now());
+    if (pos) qrPayments.issueLiveInvoiceIfDue(booking, order);
     activity.record("Chốt hóa đơn", "DINING_ORDER", order.getId(), order.getInvoiceNumber(),
         "Tổng hóa đơn " + order.getTotalAmount().toPlainString() + " đ");
   }
 
   @PreAuthorize("hasAnyRole('STAFF', 'ADMIN') and #actor == authentication.name")
   @Transactional(isolation = Isolation.READ_COMMITTED)
-  public void collect(Long reservationId, String method, String reference, boolean received, String actor) {
+  public void collect(Long reservationId, String method, String reference, boolean received,
+      BigDecimal tendered, BigDecimal expectedBalance, boolean pos, String actor) {
     if (!received) throw new BookingException(null, "Hãy xác nhận đã thực nhận tiền trước khi ghi thanh toán.");
     boolean transfer = "TRANSFER".equals(method);
-    if (transfer && qrPayments.usesQr()) {
-      throw new BookingException(null, "Chuyển khoản phải được SePay xác minh qua mã QR trước khi xác nhận.");
+    if (transfer && (pos || qrPayments.usesQr())) {
+      throw new BookingException(null, "Chỉ ghi nhận chuyển khoản đã được SePay xác minh.");
     }
     if (!transfer) requireManualPaymentMethod(method);
     String transferReference = transfer ? references.normalize(reference, 1) : null;
@@ -209,31 +231,36 @@ public class DiningOrderService {
     String blocked = qrPayments.invoiceManualBlockReason(invoiceQr);
     if (!blocked.isEmpty()) throw new BookingException(null, blocked);
     var applied = booking.getAvailableDeposit().min(order.getTotalAmount());
-    boolean covered = applied.compareTo(order.getTotalAmount()) == 0;
+    var balance = order.getTotalAmount().subtract(applied);
+    if (expectedBalance != null && expectedBalance.compareTo(balance) != 0) {
+      throw new BookingException(null, "Số tiền cần thu đã thay đổi. Vui lòng kiểm tra lại hóa đơn.");
+    }
+    boolean covered = balance.signum() == 0;
     if (covered != "DEPOSIT".equals(method)) {
-      throw new BookingException(null, covered ? "Hóa đơn đã được cọc chi trả. Hãy chốt bằng tiền cọc."
+      throw new BookingException(null, covered ? "Hóa đơn không còn số tiền cần thu."
           : "Hóa đơn còn số tiền cần thu.");
+    }
+    if ("CASH".equals(method) && (pos || tendered != null)
+        && (tendered == null || tendered.stripTrailingZeros().scale() > 0
+            || tendered.compareTo(BigDecimal.TEN.pow(16)) >= 0 || tendered.compareTo(balance) < 0)) {
+      throw new BookingException(null, "Tiền khách đưa phải là số nguyên đồng và ít nhất bằng số tiền cần thu.");
     }
     var shift = shifts.requireOpenShiftForUpdate(actor);
     if (transfer) references.claim(transferReference, "INVOICE", order.getId());
     var paidAt = now();
-    payments.saveAndFlush(new DiningPayment(order, shift, method, transferReference, applied, actor, paidAt));
-    booking.settleDeposit(applied, paidAt);
-    if (applied.signum() > 0) markDepositIntentApplied(reservationId);
-    vouchers.consume(order,false);
-    order.markPaid();
-    bookingService.finishService(booking, actor, now());
+    if (invoiceQr != null) invoiceQr.close();
+    settlement.complete(order, shift, method, transferReference, applied, actor, paidAt, paidAt);
+    String cashDetail = "CASH".equals(method) && tendered != null
+        ? " · Khách đưa " + tendered.toPlainString() + " đ · Tiền thối " + tendered.subtract(balance).toPlainString() + " đ"
+        : "";
     activity.record("Xác nhận thanh toán hóa đơn", "DINING_ORDER", order.getId(), order.getInvoiceNumber(),
-        "Phương thức " + method + " · Thu " + order.getTotalAmount().subtract(applied).toPlainString()
-            + " đ · Khấu trừ cọc " + applied.toPlainString() + " đ");
-    if (applied.signum() > 0) emails.enqueue(booking,
-        t3l.restaurant.t3l_restaurant.entity.ReservationEmail.Kind.DEPOSIT_APPLIED, null,
-        "Đã khấu trừ " + applied.toPlainString() + " đ, thu thêm " + order.getTotalAmount().subtract(applied).toPlainString() + " đ.");
+        "Phương thức " + method + " · Thu " + balance.toPlainString()
+            + " đ · Khấu trừ cọc " + applied.toPlainString() + " đ" + cashDetail);
   }
 
   @PreAuthorize("hasAnyRole('STAFF', 'ADMIN') and #actor == authentication.name")
   @Transactional(isolation = Isolation.READ_COMMITTED)
-  public void collectVerifiedTransfer(Long reservationId, String paymentCode, String actor) {
+  public void collectVerifiedTransfer(Long reservationId, String paymentCode, boolean pos, String actor) {
     if (paymentCode == null || paymentCode.isBlank()) {
       throw new BookingException(null, "Hãy chọn mã thanh toán đã được xác minh.");
     }
@@ -250,6 +277,9 @@ public class DiningOrderService {
         || !Objects.equals(intent.getReservationId(), reservationId) || !Objects.equals(intent.getOrderId(), order.getId())) {
       throw new BookingException(null, "SePay chưa xác minh giao dịch cho hóa đơn này.");
     }
+    if (pos && (intent.isDemo() || Objects.toString(intent.getProviderTransactionId(), "").startsWith("SIM-"))) {
+      throw new BookingException(null, "Giao dịch cần được xác minh qua SePay.");
+    }
     BigDecimal applied = booking.getAvailableDeposit().min(order.getTotalAmount());
     BigDecimal balance = order.getTotalAmount().subtract(applied);
     if (balance.signum() <= 0 || balance.compareTo(intent.getAmount()) != 0) {
@@ -260,30 +290,16 @@ public class DiningOrderService {
     if (reference == null || payments.existsByTransferReference(reference)) {
       throw new BookingException(null, "Giao dịch này đã được ghi nhận cho một hóa đơn khác.");
     }
-    payments.saveAndFlush(new DiningPayment(order, shift, "TRANSFER", reference, applied, actor, now(), false));
-    booking.settleDeposit(applied, now());
-    if (applied.signum() > 0) markDepositIntentApplied(reservationId);
-    order.markPaid();
-    bookingService.finishService(booking, actor, now());
-    vouchers.consume(order,false);
-    intent.markApplied(now());
+    var completedAt = now();
+    settlement.complete(order, shift, "TRANSFER", reference, applied, actor, completedAt, completedAt);
+    intent.markApplied(completedAt);
     activity.record("Xác nhận chuyển khoản hóa đơn", "DINING_ORDER", order.getId(), order.getInvoiceNumber(),
         "Thu " + balance.toPlainString() + " đ · Khấu trừ cọc " + applied.toPlainString() + " đ");
-    if (applied.signum() > 0) emails.enqueue(booking,
-        t3l.restaurant.t3l_restaurant.entity.ReservationEmail.Kind.DEPOSIT_APPLIED, null,
-        "Đã khấu trừ " + applied.toPlainString() + " đ, thu thêm " + balance.toPlainString() + " đ.");
   }
 
   private void requireManualPaymentMethod(String method) {
     if ("CASH".equals(method) || "DEPOSIT".equals(method)) return;
     throw new BookingException(null, "Phương thức thanh toán không hợp lệ.");
-  }
-
-  private void markDepositIntentApplied(Long reservationId) {
-    LocalDateTime appliedAt = now();
-    paymentIntents.findFirstByPaymentTypeAndReservationIdOrderByIdDesc(PaymentIntent.DEPOSIT, reservationId)
-        .filter(payment -> PaymentIntent.RECEIVED.equals(payment.getStatus()))
-        .ifPresent(payment -> payment.markApplied(appliedAt));
   }
 
   private DiningOrder draft(Long reservationId) {

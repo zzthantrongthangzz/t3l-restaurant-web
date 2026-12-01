@@ -46,6 +46,16 @@ public class EmployeeActivityService {
     String actor = clean(authentication.getName(), 80);
     if (actor.isBlank()) return;
     Long actorId = accounts.findByUsername(actor).map(UserAccount::getId).orElse(null);
+    save(actor, actorId, role, operation, targetType, targetId, targetLabel, details);
+  }
+
+  @Transactional(propagation = Propagation.MANDATORY)
+  public void recordSePayInvoice(Long orderId, String invoiceNumber, String details) {
+    save("SePay", null, "SYSTEM", "Xác minh chuyển khoản hóa đơn", "DINING_ORDER", orderId, invoiceNumber, details);
+  }
+
+  private void save(String actor, Long actorId, String role, String operation, String targetType, Long targetId,
+      String targetLabel, String details) {
     var entry = new EmployeeActivity(actor, actorId, role, clean(operation, 80), cleanType(targetType), targetId,
         clean(targetLabel, 250), clean(details, 500), LocalDateTime.now(schedule.getClock()));
     TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {

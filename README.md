@@ -103,8 +103,10 @@ Lệnh tạo khóa JWT, mật khẩu database và mật khẩu khởi tạo riê
 
 ### 2. Khởi động MySQL, MongoDB và website
 
+Chạy các lệnh từ thư mục gốc của repo. Dùng `t3l-demo` cho môi trường thực hành. MySQL, MongoDB và Atlas Local (nếu bật) lắng nghe lần lượt ở `127.0.0.1:3308`, `127.0.0.1:27020` và `127.0.0.1:27021`. Stack cơ sở `t3l-restaurant-web` dùng `3307`, `27018` và `27019` với `docker-compose.yml` và có volume riêng. Các URL trong `.env.example` dành cho stack cơ sở. Nếu dùng volume cũ của stack cơ sở, dùng thông tin xác thực đã tạo cho volume đó. Khối lệnh bên dưới đặt URL cho demo trong phiên PowerShell hiện tại.
+
 ```powershell
-docker compose -f docker-compose.demo.yml up -d --wait --wait-timeout 300 mysql mongodb
+docker compose -p t3l-demo -f docker-compose.demo.yml up -d --wait --wait-timeout 300 mysql mongodb
 if ($LASTEXITCODE -ne 0) { throw 'MySQL hoặc MongoDB chưa sẵn sàng. Kiểm tra Docker Desktop và log của Compose.' }
 
 $env:MYSQL_URL = 'jdbc:mysql://127.0.0.1:3308/t3l_restaurant?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Ho_Chi_Minh&allowPublicKeyRetrieval=true&sslMode=DISABLED'
@@ -122,6 +124,8 @@ $env:SEPAY_DEMO_ENABLED = 'false'
 ```
 
 Giữ cửa sổ PowerShell đang chạy. Lần đầu, Docker có thể mất vài phút để khởi tạo thực đơn, bàn, FAQ, tài khoản và hóa đơn mẫu. Có thể mở [thực đơn](http://127.0.0.1:8086/menu) hoặc gọi [API thực đơn](http://127.0.0.1:8086/api/menu) để xác nhận ứng dụng đã chạy.
+
+Nếu container cũ báo lỗi mount `06_reservation_timeslots.sql`, chạy lại lệnh `up` ở trên với `--force-recreate`. Giữ nguyên tên project để Compose gắn lại các volume hiện có. Các script SQL hiện tại dùng schema `t3l_restaurant` và chỉ chạy lúc tạo database trên volume mới. Với volume đã có dữ liệu, `MYSQL_USER` và `MYSQL_PASSWORD` trong `.env` phải khớp với tài khoản MySQL đã được tạo. Xem trạng thái bằng `docker compose -p t3l-demo -f docker-compose.demo.yml ps` và log bằng `docker compose -p t3l-demo -f docker-compose.demo.yml logs --tail 100 mysql mongodb`.
 
 ### 3. Tài khoản thực hành
 

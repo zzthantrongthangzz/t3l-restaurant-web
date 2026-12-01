@@ -237,8 +237,15 @@ class StaffOperationsIntegrationTest {
     staff(post(order + "/items").param("dishId", dishId.toString()).param("quantity", "1"))
         .andExpect(flash().attributeExists("notice"));
     staff(post(order + "/finalize")).andExpect(flash().attributeExists("notice"));
-    staff(post(order + "/payment-intent")).andExpect(flash().attributeExists("notice"));
     var original = checkout.invoiceCheckout(reservationId).intent();
+    staff(get(order)).andExpect(content().string(not(containsString("id=\"pos-menu-title\""))))
+        .andExpect(content().string(not(containsString("Đến mục thu tiền"))));
+    staff(get(order + "/receipt")).andExpect(header().string("Cache-Control", "no-store"))
+        .andExpect(content().string(containsString("HÓA ĐƠN TÍNH TIỀN")))
+        .andExpect(content().string(containsString(original.getPaymentCode())))
+        .andExpect(content().string(containsString("amount=250000")));
+    staff(get(order + "/receipt").param("print", "true")).andExpect(status().isOk());
+    assertEquals(1L, id("select count(*) from payment_intents"));
     sepayVerification.process(original.getId(),
         bankTransfer("invoice-short", original, 240000, original.getCreatedAt()), false);
 
@@ -260,8 +267,9 @@ class StaffOperationsIntegrationTest {
         bankTransfer("old-invoice-qr", original, 250000, original.getExpiresAt().minusSeconds(1)), false);
     sepayVerification.process(replacement.getId(),
         bankTransfer("invoice-paid", replacement, 250000, replacement.getCreatedAt()), false);
-    staff(post(order + "/pay").param("method", "TRANSFER").param("paymentCode", replacement.getPaymentCode()))
-        .andExpect(flash().attributeExists("notice"));
+    staff(get(order + "/payment-status")).andExpect(jsonPath("$.status").value("PAID"));
+    staff(get(order + "/receipt")).andExpect(content().string(containsString("ĐÃ THANH TOÁN")))
+        .andExpect(content().string(not(containsString("data-receipt-qr"))));
     staff(post(order + "/pay").param("method", "TRANSFER").param("paymentCode", replacement.getPaymentCode()))
         .andExpect(flash().attributeExists("error"));
     assertEquals(1L, id("select count(*) from dining_payments"));
@@ -269,7 +277,7 @@ class StaffOperationsIntegrationTest {
   }
 
   @Test
-  void blocksCashAfterReceivingAnInvoiceTransferAndKeepsCheckingTheQr() throws Exception {
+  void appliesVerifiedInvoiceToTheServiceShiftAndSendsDuplicatesToReview() throws Exception {
     enableSepay();
     staff(post("/staff/shift/open").param("openingCash", "0")).andExpect(flash().attributeExists("notice"));
     var reservationId = walkIn("Khách kiểm thử hóa đơn", tableOne);
@@ -278,19 +286,18 @@ class StaffOperationsIntegrationTest {
     staff(post(order + "/items").param("dishId", dishId.toString()).param("quantity", "1"))
         .andExpect(flash().attributeExists("notice"));
     staff(post(order + "/finalize")).andExpect(flash().attributeExists("notice"));
-    staff(post(order + "/payment-intent")).andExpect(flash().attributeExists("notice"));
     var intent = checkout.invoiceCheckout(reservationId).intent();
     sepayVerification.process(intent.getId(),
         bankTransfer("already-transferred", intent, intent.getAmount().longValueExact(), intent.getCreatedAt()), false);
 
-    staff(get(order + "/payment-status")).andExpect(jsonPath("$.cashBlockReason", containsString("SePay đã xác minh")));
-    staff(get(order)).andExpect(content().string(containsString("<fieldset disabled=\"disabled\">")));
+    staff(get(order + "/payment-status")).andExpect(jsonPath("$.status").value("PAID"));
+    staff(get(order)).andExpect(content().string(containsString("Thanh toán thành công")));
     payCash(order).andExpect(flash().attributeExists("error"));
-    assertEquals(0L, id("select count(*) from dining_payments"));
-
-    doReturn(false).when(sepay).paymentReady();
-    staff(post(order + "/pay").param("method", "TRANSFER").param("paymentCode", intent.getPaymentCode()))
-        .andExpect(flash().attributeExists("notice"));
+    assertEquals(1L, id("select count(*) from dining_payments"));
+    assertEquals(id("select service_shift_id from reservations"), id("select shift_id from dining_payments"));
+    assertEquals("TRANSFER", jdbc.queryForObject("select payment_method from dining_payments", String.class));
+    assertEquals("COMPLETED", reservations.findOneById(reservationId).orElseThrow().getStatus());
+    assertEquals(1L, id("select count(*) from employee_activity where actor='SePay' and target_type='DINING_ORDER'"));
     var settled = paymentIntents.findSettledPollableAfter(intent.getCreatedAt().minusHours(24), 0L, PageRequest.of(0, 2));
     assertEquals(List.of(intent.getId()), settled.stream().map(PaymentIntent::getId).toList());
     sepayVerification.process(intent.getId(),
@@ -298,6 +305,72 @@ class StaffOperationsIntegrationTest {
     assertEquals(PaymentIntent.APPLIED, paymentIntents.findById(intent.getId()).orElseThrow().getStatus());
     assertEquals(1, sepayVerification.reviews(reservationId, PaymentIntent.INVOICE).size());
     assertEquals(1L, id("select count(*) from dining_payments"));
+  }
+
+  @Test
+  void repricesAnActiveInvoiceQrAndIgnoresPaymentAgainstTheReplacedCode() throws Exception {
+    enableSepay();
+    vouchers.save(null, voucher("POS-LESS100", "FIXED", "100000"));
+    staff(post("/staff/shift/open").param("openingCash", "0")).andExpect(flash().attributeExists("notice"));
+    long reservationId = walkIn("Khách đổi voucher", tableOne);
+    String order = "/staff/orders/" + reservationId;
+    staff(post(order + "/items").param("dishId", dishId.toString()).param("quantity", "2").param("openIfNeeded", "true"))
+        .andExpect(flash().attributeExists("notice"));
+    long itemId = id("select id from dining_order_items");
+    staff(post(order + "/items/" + itemId + "/note").param("note", "  Không hành  "))
+        .andExpect(flash().attributeExists("notice"));
+    staff(get(order)).andExpect(content().string(containsString("Ghi chú: Không hành")));
+    staff(get(order + "/receipt")).andExpect(status().isConflict());
+    staff(post(order + "/finalize")).andExpect(flash().attributeExists("notice"));
+    var original = checkout.invoiceCheckout(reservationId).intent();
+    staff(post(order + "/voucher").param("code", "POS-LESS100").param("operation", "apply"))
+        .andExpect(flash().attributeExists("notice"));
+    var current = checkout.invoiceCheckout(reservationId).intent();
+    assertNotEquals(original.getId(), current.getId());
+    assertEquals(PaymentIntent.CLOSED, paymentIntents.findById(original.getId()).orElseThrow().getStatus());
+    assertEquals(new BigDecimal("400000"), current.getAmount());
+    staff(get(order + "/receipt")).andExpect(content().string(containsString("400.000 đ")))
+        .andExpect(content().string(containsString("amount=400000")))
+        .andExpect(content().string(not(containsString(original.getPaymentCode()))));
+    sepayVerification.process(original.getId(), bankTransfer("before-reprint", original, 500000, original.getCreatedAt()), false);
+    assertEquals(0L, id("select count(*) from dining_payments"));
+    assertEquals(1, sepayVerification.reviews(reservationId, PaymentIntent.INVOICE).size());
+    sepayVerification.process(current.getId(), bankTransfer("after-reprint", current, 400000, current.getCreatedAt()), false);
+    assertEquals(400000L, id("select amount from dining_payments"));
+    assertEquals(1L, id("select count(*) from voucher_usages where status='USED'"));
+  }
+
+  @Test
+  void validatesCashAndReconcilesTransfersThatArriveAfterCashWithoutCreditingThem() throws Exception {
+    enableSepay();
+    staff(post("/staff/shift/open").param("openingCash", "0")).andExpect(flash().attributeExists("notice"));
+    long reservationId = walkIn("Khách trả tiền mặt", tableOne);
+    String order = "/staff/orders/" + reservationId;
+    staff(post(order + "/items").param("dishId", dishId.toString()).param("quantity", "1").param("openIfNeeded", "true"))
+        .andExpect(flash().attributeExists("notice"));
+    staff(post(order + "/finalize")).andExpect(flash().attributeExists("notice"));
+    var intent = checkout.invoiceCheckout(reservationId).intent();
+    staff(post(order + "/payment-demo")).andExpect(status().isNotFound());
+    staff(post(order + "/pay").param("method", "TRANSFER").param("paymentCode", intent.getPaymentCode()))
+        .andExpect(flash().attributeExists("error"));
+    for (String invalid : List.of("249999", "250000.5", "10000000000000000")) {
+      staff(post(order + "/pay").param("method", "CASH").param("received", "true").param("tendered", invalid))
+          .andExpect(flash().attributeExists("error"));
+    }
+    staff(post(order + "/pay").param("method", "CASH").param("tendered", "300000"))
+        .andExpect(flash().attributeExists("error"));
+    staff(post(order + "/pay").param("method", "CASH").param("received", "true").param("tendered", "300000")
+        .param("expectedBalance", "200000")).andExpect(flash().attributeExists("error"));
+    staff(post(order + "/pay").param("method", "CASH").param("received", "true").param("tendered", "300000"))
+        .andExpect(flash().attributeExists("notice"));
+    assertEquals(PaymentIntent.CLOSED, paymentIntents.findById(intent.getId()).orElseThrow().getStatus());
+    assertEquals(1L, id("select count(*) from employee_activity where details like '%Tiền thối 50000%'"));
+    var late = bankTransfer("after-cash", intent, 250000, intent.getCreatedAt());
+    sepayVerification.process(intent.getId(), late, false);
+    sepayVerification.process(intent.getId(), late, false);
+    assertEquals(1, sepayVerification.reviews(reservationId, PaymentIntent.INVOICE).size());
+    assertEquals(1L, id("select count(*) from dining_payments"));
+    assertEquals("CASH", jdbc.queryForObject("select payment_method from dining_payments", String.class));
   }
 
   @Test
@@ -364,6 +437,8 @@ class StaffOperationsIntegrationTest {
     doReturn(true).when(sepay).enabled();
     doReturn(true).when(sepay).paymentReady();
     doReturn("012345").when(sepay).bankAccount();
+    doReturn("MB").when(sepay).bankName();
+    doReturn("T3L PAYMENT TEST").when(sepay).accountHolder();
   }
 
   private ReservationForm sameTableSlot() {
@@ -925,6 +1000,7 @@ class StaffOperationsIntegrationTest {
   void depositCanCoverEntireBillAndExcessIsRefunded() throws Exception {
     jdbc.update("update restaurant_tables set table_type='Phòng VIP' where id=?", tableOne);
     long booking = depositGuest(tableOne, "14:00", "QA-EXCESS-CREDIT");
+    enableSepay();
     clock.at(TODAY.atTime(13, 45));
     staff(post("/staff/shift/open").param("openingCash", "0")).andExpect(flash().attributeExists("notice"));
     step(booking, "CHECKED_IN").andExpect(flash().attributeExists("notice"));
@@ -933,6 +1009,9 @@ class StaffOperationsIntegrationTest {
     staff(post(order + "/open")).andExpect(flash().attributeExists("notice"));
     staff(post(order + "/items").param("dishId", dishId.toString()).param("quantity", "1")).andExpect(flash().attributeExists("notice"));
     staff(post(order + "/finalize")).andExpect(flash().attributeExists("notice"));
+    assertNull(checkout.invoiceCheckout(booking));
+    staff(get(order + "/payment-status")).andExpect(jsonPath("$.status").value("NO_BALANCE"));
+    staff(get(order + "/receipt")).andExpect(content().string(not(containsString("data-receipt-qr"))));
     payCash(order).andExpect(flash().attributeExists("error"));
     staff(post(order + "/pay").param("method", "DEPOSIT").param("received", "true")).andExpect(flash().attributeExists("notice"));
     assertEquals(0L, id("select amount from dining_payments"));
@@ -1373,7 +1452,7 @@ class StaffOperationsIntegrationTest {
       assertTrue(second.get(20, TimeUnit.SECONDS));
     }
     assertEquals(1L, id("select count(*) from dining_payments"));
-    staff(get(order)).andExpect(status().isOk()).andExpect(content().string(containsString("Thông tin thanh toán")));
+    staff(get(order)).andExpect(status().isOk()).andExpect(content().string(containsString("Thanh toán thành công")));
     assertEquals("COMPLETED", reservations.findOneById(booking).orElseThrow().getStatus());
     step(booking, "COMPLETED").andExpect(flash().attributeExists("notice"));
 
@@ -1560,9 +1639,16 @@ class StaffOperationsIntegrationTest {
     String pay = "/staff/orders/" + first + "/pay";
     staff(post(pay).param("method", "TRANSFER").param("received", "true")).andExpect(flash().attributeExists("error"));
     staff(post(pay).param("method", "TRANSFER").param("received", "true").param("reference", " bank-009 "))
+        .andExpect(flash().attributeExists("error"));
+    var admin = user("admin").roles("ADMIN");
+    mvc.perform(post("/admin/shift/open").with(admin).with(csrf()).param("openingCash", "0"))
         .andExpect(flash().attributeExists("notice"));
-    staff(post("/staff/orders/" + second + "/pay").param("method", "TRANSFER").param("received", "true")
-        .param("reference", "BANK-009")).andExpect(flash().attributeExists("error"));
+    mvc.perform(post("/admin/orders/" + first + "/pay").with(admin).with(csrf())
+        .param("method", "TRANSFER").param("received", "true").param("reference", " bank-009 "))
+        .andExpect(flash().attributeExists("notice"));
+    mvc.perform(post("/admin/orders/" + second + "/pay").with(admin).with(csrf())
+        .param("method", "TRANSFER").param("received", "true").param("reference", "BANK-009"))
+        .andExpect(flash().attributeExists("error"));
     assertEquals(1L, id("select count(*) from dining_payments"));
     assertEquals("BANK-009", jdbc.queryForObject("select transfer_reference from dining_payments", String.class));
   }
@@ -1574,6 +1660,9 @@ class StaffOperationsIntegrationTest {
       mvc.perform(get(path).with(user("buyer").roles("BUYER"))).andExpect(status().isForbidden());
       staff(get(path)).andExpect(status().isOk());
     }
+    staff(get("/staff/orders/" + Long.MAX_VALUE + "/payment-status")).andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("WAITING"))
+        .andExpect(jsonPath("$.confirmEnabled").value(false));
     staff(get("/admin/dishes")).andExpect(status().isForbidden());
     mvc.perform(post("/staff/shift/open").with(user("buyer").roles("BUYER")).with(csrf()).param("openingCash", "0"))
         .andExpect(status().isForbidden());
@@ -1598,7 +1687,7 @@ class StaffOperationsIntegrationTest {
   }
 
   private ResultActions payCash(String order) throws Exception {
-    return staff(post(order + "/pay").param("method", "CASH").param("received", "true"));
+    return staff(post(order + "/pay").param("method", "CASH").param("received", "true").param("tendered", "1000000"));
   }
 
   private MockHttpServletRequestBuilder phone(String guest, String time, Long tableId, int guests) {

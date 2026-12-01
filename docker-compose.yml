@@ -1,3 +1,5 @@
+name: t3l-restaurant-web
+
 services:
   mysql:
     image: mysql:8.4
@@ -13,11 +15,30 @@ services:
       - "3307:3306"
     volumes:
       - t3l_mysql_data:/var/lib/mysql
-      - ./database/mysql/01_schema_seed.sql:/docker-entrypoint-initdb.d/01_schema_seed.sql:ro
-      - ./database/mysql/04_menu_catalog_seed.sql:/docker-entrypoint-initdb.d/04_menu_catalog_seed.sql:ro
-      - ./database/mysql/23_operating_data.sql:/docker-entrypoint-initdb.d/23_operating_data.sql:ro
+      - type: bind
+        source: ./database/mysql/01_schema_seed.sql
+        target: /docker-entrypoint-initdb.d/01_schema_seed.sql
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./database/mysql/04_menu_catalog_seed.sql
+        target: /docker-entrypoint-initdb.d/04_menu_catalog_seed.sql
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./database/mysql/23_operating_data.sql
+        target: /docker-entrypoint-initdb.d/23_operating_data.sql
+        read_only: true
+        bind:
+          create_host_path: false
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-p${MYSQL_ROOT_PASSWORD:-12345678}"]
+      test:
+        - CMD-SHELL
+        - >-
+          MYSQL_PWD="$$MYSQL_PASSWORD" mysql --protocol=TCP -h 127.0.0.1
+          -u "$$MYSQL_USER" -D "$$MYSQL_DATABASE" -e 'SELECT 1'
       interval: 10s
       timeout: 5s
       retries: 10
@@ -31,7 +52,18 @@ services:
       - "127.0.0.1:27018:27017"
     volumes:
       - t3l_mongo_data:/data/db
-      - ./database/mongodb/01_faq_seed.js:/docker-entrypoint-initdb.d/01_faq_seed.js:ro
+      - type: bind
+        source: ./database/mongodb/01_faq_seed.js
+        target: /docker-entrypoint-initdb.d/01_faq_seed.js
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "quit(db.adminCommand({ ping: 1 }).ok === 1 ? 0 : 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
 
   mongodb-vector:
     image: mongodb/mongodb-atlas-local:8.0
