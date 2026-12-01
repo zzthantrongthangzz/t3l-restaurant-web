@@ -89,6 +89,23 @@
         <strong data-pending-count>0</strong>
         <span>Yêu cầu đặt bàn đang chờ<small data-pending-breakdown></small></span>
       </a>
+      <dialog class="table-board-dialog" data-staff-confirm aria-labelledby="staff-confirm-title"
+              aria-describedby="staff-confirm-message">
+        <div class="table-board-dialog-heading">
+          <h2 id="staff-confirm-title">Xác nhận thao tác</h2>
+          <span data-staff-confirm-close hidden>
+            <button type="button" class="staff-button is-outline" aria-label="Đóng">
+              <svg th:replace="~{staff/fragments/shell :: icon('close')}"></svg>
+            </button>
+          </span>
+        </div>
+        <p id="staff-confirm-message" class="table-board-dialog-meta" data-staff-confirm-message></p>
+        <div data-staff-confirm-summary hidden></div>
+        <form method="dialog" class="staff-actions">
+          <button type="submit" class="staff-button is-outline" value="cancel" autofocus>Hủy</button>
+          <button type="submit" class="staff-button" value="confirm" data-staff-confirm-submit>Xác nhận</button>
+        </form>
+      </dialog>
     </header>
     <a class="staff-sidebar-link" th:fragment="navItem(target,label,active,iconId)" th:href="${target}"
         th:title="${label}" th:attr="aria-current=${active ? 'page' : null}">

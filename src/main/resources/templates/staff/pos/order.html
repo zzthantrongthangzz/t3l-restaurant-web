@@ -183,6 +183,14 @@
                 <svg th:replace="~{staff/fragments/shell :: icon('receipt')}"></svg>
                 Chốt hóa đơn
               </button>
+              <template data-pos-finalize-summary>
+                <ul>
+                  <li th:each="item : ${order.items}"
+                      th:if="${!item.cancelled and item.dishName != null and !#strings.isEmpty(#strings.trim(item.dishName)) and item.quantity > 0 and item.unitPrice != null}"
+                      th:text="${item.dishName + ' × ' + item.quantity + ' — ' + #numbers.formatInteger(item.amount, 1, 'POINT') + ' đ'}"></li>
+                </ul>
+                <p th:text="${'Còn phải thanh toán: ' + #numbers.formatInteger(view.balance, 1, 'POINT') + ' đ'}"></p>
+              </template>
             </form>
             <button class="staff-button" type="button" th:if="${editable and !hasItems}" disabled>Chốt hóa đơn</button>
             <th:block th:if="${awaiting or paid}">

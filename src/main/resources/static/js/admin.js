@@ -1,4 +1,9 @@
 window.t3lPage.register(({ signal }) => {
+  document.addEventListener('submit', event => {
+    const message = event.submitter?.dataset.confirm;
+    if (message && !window.confirm(message)) event.preventDefault();
+  }, { capture: true, signal });
+
   const adminMenu = document.querySelector('.admin-toggle');
   if (adminMenu) {
     const navigation = document.getElementById(adminMenu.getAttribute('aria-controls'));

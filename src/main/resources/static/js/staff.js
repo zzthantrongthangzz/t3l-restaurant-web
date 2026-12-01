@@ -13,10 +13,69 @@ window.t3lPage.register(({ signal }) => {
     update();
   });
 
-  document.addEventListener('submit', event => {
-    const message = event.submitter?.dataset.confirm;
-    if (message && !window.confirm(message)) event.preventDefault();
-  }, { capture: true, signal });
+  const actionDialog = document.querySelector('dialog[data-staff-confirm]');
+  if (actionDialog) {
+    const message = actionDialog.querySelector('[data-staff-confirm-message]');
+    const confirmButton = actionDialog.querySelector('[data-staff-confirm-submit]');
+    const closeControl = actionDialog.querySelector('[data-staff-confirm-close]');
+    const summary = actionDialog.querySelector('[data-staff-confirm-summary]');
+    let pendingAction;
+    let approvedButton;
+    let pressedBackdrop = false;
+
+    document.addEventListener('submit', event => {
+      const button = event.submitter;
+      const warning = button?.dataset.confirm;
+      if (event.defaultPrevented || !warning || button === approvedButton) return;
+      event.preventDefault();
+      if (pendingAction) return;
+
+      pendingAction = { form: event.target, button };
+      message.textContent = warning;
+      confirmButton.textContent = button.textContent.trim() || button.getAttribute('aria-label') || 'Xác nhận';
+      const preview = button.id === 'pos-finalize' ? event.target.querySelector('template[data-pos-finalize-summary]') : null;
+      summary.replaceChildren(preview ? preview.content.cloneNode(true) : document.createDocumentFragment());
+      summary.hidden = closeControl.hidden = !preview;
+      pressedBackdrop = false;
+      actionDialog.returnValue = '';
+      actionDialog.showModal();
+    }, { capture: true, signal });
+
+    closeControl.querySelector('button').addEventListener('click', () => actionDialog.close('cancel'), { signal });
+    const onBackdrop = event => {
+      if (summary.hidden || event.target !== actionDialog) return false;
+      const bounds = actionDialog.getBoundingClientRect();
+      return event.clientX < bounds.left || event.clientX > bounds.right
+          || event.clientY < bounds.top || event.clientY > bounds.bottom;
+    };
+    actionDialog.addEventListener('pointerdown', event => { pressedBackdrop = onBackdrop(event); }, { signal });
+    actionDialog.addEventListener('click', event => {
+      if (pressedBackdrop && onBackdrop(event)) actionDialog.close('cancel');
+      pressedBackdrop = false;
+    }, { signal });
+
+    actionDialog.addEventListener('close', () => {
+      const action = pendingAction;
+      pendingAction = null;
+      summary.replaceChildren();
+      summary.hidden = closeControl.hidden = true;
+      if (actionDialog.returnValue !== 'confirm' || !action) return;
+      const { form, button } = action;
+      if (!form.isConnected || button.form !== form || button.matches(':disabled')) return;
+
+      approvedButton = button;
+      try {
+        form.requestSubmit(button);
+      } finally {
+        approvedButton = null;
+      }
+    }, { signal });
+
+    signal.addEventListener('abort', () => {
+      pendingAction = null;
+      if (actionDialog.open) actionDialog.close();
+    }, { once: true });
+  }
 
   document.querySelectorAll('[data-reason-open]').forEach(button => {
     const dialog = document.getElementById(button.getAttribute('aria-controls'));
