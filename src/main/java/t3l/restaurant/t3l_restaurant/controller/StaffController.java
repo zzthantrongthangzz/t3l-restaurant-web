@@ -499,10 +499,11 @@ public class StaffController {
 
   @PostMapping("/orders/{id}/items")
   public String addItem(@PathVariable Long id, @RequestParam Long dishId, @RequestParam int quantity,
+      @RequestParam(required = false) BigDecimal expectedUnitPrice,
       @RequestParam(defaultValue = "false") boolean openIfNeeded, Authentication actor, RedirectAttributes redirect) {
     return action(redirect, ORDERS + "/" + id, "Đã thêm món.", () -> {
-      if (openIfNeeded) orders.addItemOpeningOrder(id, dishId, quantity, actor.getName());
-      else orders.addItem(id, dishId, quantity);
+      if (openIfNeeded) orders.addItemOpeningOrder(id, dishId, quantity, expectedUnitPrice, actor.getName());
+      else orders.addItem(id, dishId, quantity, expectedUnitPrice);
     });
   }
 

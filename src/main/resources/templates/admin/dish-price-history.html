@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/fragments/shell :: head('Lịch sử giá món')}"></head>
+<body class="staff-page admin-page">
+<header th:replace="~{admin/fragments/shell :: header('dishes')}"></header>
+<main data-navigation class="staff-main">
+  <a class="staff-link staff-back" th:href="@{/admin/dishes/{id}/edit(id=${dish.id})}">← Về trang sửa món</a>
+  <div class="staff-page-heading">
+    <div>
+      <h1>Lịch sử giá món</h1>
+      <p><strong th:text="${dish.name}"></strong> · Giá hiện tại <span th:replace="~{admin/fragments/shell :: money(${dish.price})}"></span></p>
+    </div>
+  </div>
+  <section class="staff-panel" aria-label="Các lần thay đổi giá">
+    <p class="staff-empty" th:if="${history.totalElements == 0}">Chưa có lần thay đổi giá nào được ghi nhận.</p>
+    <p class="staff-empty" th:if="${history.empty and history.totalElements > 0}">
+      Không có dữ liệu ở trang này.
+      <a class="staff-link" th:href="@{/admin/dishes/{id}/price-history(id=${dish.id})}">Về trang đầu</a>
+    </p>
+    <div class="staff-table-wrap" th:unless="${history.empty}">
+      <table class="staff-table">
+        <thead><tr><th scope="col">Thời gian</th><th scope="col">Người sửa</th><th scope="col">Giá cũ → Giá mới</th></tr></thead>
+        <tbody>
+          <tr th:each="entry : ${history.content}">
+            <td data-label="Thời gian" th:text="${#temporals.format(entry.occurredAt, 'dd/MM/yyyy HH:mm:ss')}"></td>
+            <td data-label="Người sửa" th:text="${entry.actor}"></td>
+            <td data-label="Giá cũ → Giá mới" th:text="${entry.details}"></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <nav class="staff-pagination" th:if="${!history.empty and history.totalPages > 1}" aria-label="Phân trang lịch sử giá">
+      <a class="staff-link" th:if="${history.hasPrevious()}"
+         th:href="@{/admin/dishes/{id}/price-history(id=${dish.id},page=${history.number - 1})}">Trang trước</a>
+      <span th:text="${'Trang ' + (history.number + 1) + ' / ' + history.totalPages}"></span>
+      <a class="staff-link" th:if="${history.hasNext()}"
+         th:href="@{/admin/dishes/{id}/price-history(id=${dish.id},page=${history.number + 1})}">Trang sau</a>
+    </nav>
+  </section>
+</main>
+</body>
+</html>

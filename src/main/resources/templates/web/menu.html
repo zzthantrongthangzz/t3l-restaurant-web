@@ -76,6 +76,7 @@
       <form th:if="${menuBooking != null}" id="menu-preorder"
             th:action="@{/reservations/{code}/preorder(code=${menuBooking.code})}" method="post">
         <input type="hidden" name="fromHistory" value="true" th:if="${fromHistory}" />
+        <p th:if="${menuOrder != null and menuOrder.hasItems()}" class="menu-message">Món đã lưu giữ đơn giá lúc đặt. Phần thêm dùng giá đang hiển thị trong thực đơn.</p>
         <div class="menu-selection-items" aria-live="polite">
           <p id="menu-selection-empty">Chọn món để thêm vào đơn của bàn này.</p>
           <ul id="menu-selection" aria-label="Món sẽ thêm"></ul>

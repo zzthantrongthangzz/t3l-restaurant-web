@@ -1,6 +1,9 @@
 package t3l.restaurant.t3l_restaurant.service;
 
+import java.math.BigDecimal;
+import java.text.NumberFormat;
 import java.util.List;
+import java.util.Locale;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -15,28 +18,36 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 import t3l.restaurant.t3l_restaurant.dto.DishForm;
 import t3l.restaurant.t3l_restaurant.entity.Dish;
+import t3l.restaurant.t3l_restaurant.entity.EmployeeActivity;
 import t3l.restaurant.t3l_restaurant.repository.DishRepository;
 import t3l.restaurant.t3l_restaurant.repository.CashSaleRepository;
 import t3l.restaurant.t3l_restaurant.repository.DiningOrderItemRepository;
+import t3l.restaurant.t3l_restaurant.repository.EmployeeActivityRepository;
 import t3l.restaurant.t3l_restaurant.repository.RestaurantSectionRepository;
 
 @Service
 public class DishService {
+  private static final String DISH_TARGET = "DISH";
+  private static final String PRICE_CHANGED = "Thay đổi giá món";
+  private static final int PRICE_HISTORY_PAGE_SIZE = 20;
+
   private final DishRepository dishes;
   private final CloudinaryImageService images;
   private final RestaurantSectionRepository sections;
   private final CashSaleRepository sales;
   private final DiningOrderItemRepository orderItems;
   private final AdminAudit audit;
+  private final EmployeeActivityRepository activities;
 
   public DishService(DishRepository dishes, CloudinaryImageService images, RestaurantSectionRepository sections,
-      CashSaleRepository sales, DiningOrderItemRepository orderItems, AdminAudit audit) {
+      CashSaleRepository sales, DiningOrderItemRepository orderItems, AdminAudit audit, EmployeeActivityRepository activities) {
     this.dishes = dishes;
     this.images = images;
     this.sections = sections;
     this.sales = sales;
     this.orderItems = orderItems;
     this.audit = audit;
+    this.activities = activities;
   }
 
   @Transactional(readOnly = true)
@@ -54,6 +65,18 @@ public class DishService {
     return dishes
         .findById(id)
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy món ăn."));
+  }
+
+  private Dish lockDish(Long id) {
+    return dishes.findByIdForUpdate(id)
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy món ăn."));
+  }
+
+  @PreAuthorize("hasRole('ADMIN')")
+  @Transactional(readOnly = true)
+  public Page<EmployeeActivity> priceHistory(Long id, int page) {
+    var request = PageRequest.of(Math.clamp(page, 0, Integer.MAX_VALUE / PRICE_HISTORY_PAGE_SIZE), PRICE_HISTORY_PAGE_SIZE);
+    return activities.findByTargetTypeAndTargetIdAndOperationOrderByOccurredAtDescIdDesc(DISH_TARGET, id, PRICE_CHANGED, request);
   }
 
   @PreAuthorize("hasRole('ADMIN')")
@@ -79,7 +102,8 @@ public class DishService {
   @Transactional(isolation = Isolation.READ_COMMITTED)
   public Dish save(Long id, DishForm form) {
     var categories = sections.lockByKind("MENU");
-    Dish dish = id == null ? new Dish() : findById(id);
+    Dish dish = id == null ? new Dish() : lockDish(id);
+    BigDecimal previousPrice = dish.getPrice();
     String requestedCategory = form.getCategoryName().strip();
     String category = categories.stream().map(item -> item.getName()).filter(requestedCategory::equalsIgnoreCase).findFirst()
         .orElseGet(() -> dishes.categoryNames().stream().filter(requestedCategory::equalsIgnoreCase).findFirst()
@@ -110,15 +134,22 @@ public class DishService {
         category,
         form.isAvailable());
     dish.setPublished(form.isPublished());
-    audit.record(id == null ? "Thêm món" : "Cập nhật món", dish.getName());
-    return dishes.save(dish);
+    Dish saved = dishes.save(dish);
+    if (previousPrice != null && previousPrice.compareTo(saved.getPrice()) != 0) {
+      var format = NumberFormat.getIntegerInstance(Locale.forLanguageTag("vi-VN"));
+      audit.record(PRICE_CHANGED, DISH_TARGET, saved.getId(), saved.getName(),
+          format.format(previousPrice) + " ₫ → " + format.format(saved.getPrice()) + " ₫");
+    } else {
+      audit.record(id == null ? "Thêm món" : "Cập nhật món", DISH_TARGET, saved.getId(), saved.getName(), null);
+    }
+    return saved;
   }
 
   @PreAuthorize("hasRole('ADMIN')")
   @Transactional
   public void delete(Long id, String reason) {
-    Dish dish = findById(id);
-    audit.record("Xóa món", "DISH", id, dish.getName(),
+    Dish dish = lockDish(id);
+    audit.record("Xóa món", DISH_TARGET, id, dish.getName(),
         AdminAudit.withReason("Đã xóa món khỏi danh mục " + dish.getCategoryName() + ". Giá trước khi xóa "
             + dish.getPrice().stripTrailingZeros().toPlainString() + " đ.", reason));
     if (sales.existsByDish_Id(id) || orderItems.existsByDishId(id)) {
@@ -131,7 +162,7 @@ public class DishService {
   @PreAuthorize("hasRole('ADMIN')")
   @Transactional
   public void setMenuState(Long id, boolean value, boolean stock) {
-    Dish dish = findById(id);
+    Dish dish = lockDish(id);
     if (stock) dish.setAvailable(value);
     else dish.setPublished(value);
     audit.record(stock ? (value ? "Mở bán món" : "Đánh dấu hết món") : (value ? "Hiện món" : "Ẩn món"), dish.getName());

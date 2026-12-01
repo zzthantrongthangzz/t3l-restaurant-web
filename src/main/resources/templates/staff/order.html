@@ -48,9 +48,11 @@
               </tr></tbody>
             </table>
           </div>
-          <form class="staff-order-add" th:if="${order.status == 'DRAFT' and booking.status == 'SEATED'}" th:action="@{${opsBase + '/orders/{id}/items'}(id=${booking.id})}" method="post" data-partial-submit>
+          <form class="staff-order-add" th:if="${order.status == 'DRAFT' and booking.status == 'SEATED'}" th:action="@{${opsBase + '/orders/{id}/items'}(id=${booking.id})}" method="post" data-partial-submit data-order-add>
+            <input type="hidden" name="expectedUnitPrice" />
             <label class="staff-field">Món ăn <select name="dishId" required><option value="">Chọn món</option>
-              <option th:each="dish : ${dishes}" th:value="${dish.id}" th:text="${dish.name + ' · ' + #numbers.formatInteger(dish.price, 1, 'POINT') + ' đ'}"></option>
+              <option th:each="dish : ${dishes}" th:value="${dish.id}" th:attr="data-price=${dish.price}"
+                  th:text="${dish.name + ' · ' + #numbers.formatInteger(dish.price, 1, 'POINT') + ' đ'}"></option>
             </select></label>
             <label class="staff-field">Số lượng <input type="number" name="quantity" value="1" min="1" max="100" required /></label>
             <button class="staff-button is-outline" type="submit">Thêm món</button>

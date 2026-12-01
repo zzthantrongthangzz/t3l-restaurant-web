@@ -103,6 +103,11 @@ window.t3lPage.register(({ signal, state }) => {
       dishId.name = field + '.dishId';
       dishId.value = id;
 
+      const expectedPrice = document.createElement('input');
+      expectedPrice.type = 'hidden';
+      expectedPrice.name = field + '.expectedUnitPrice';
+      expectedPrice.value = card.dataset.price;
+
       const quantity = document.createElement('input');
       quantity.className = 'menu-item-quantity';
       quantity.type = 'number';
@@ -180,7 +185,7 @@ window.t3lPage.register(({ signal, state }) => {
         toggleDish(card);
         (selection.querySelector('.menu-item-quantity') || document.querySelector('#menu-preorder a')).focus();
       });
-      row.append(thumbnail, name, dishId, price, stepper, remove, note);
+      row.append(thumbnail, name, dishId, expectedPrice, price, stepper, remove, note);
       selection.append(row);
     }
     emptySelection.hidden = picked.size > 0;

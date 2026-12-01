@@ -1,4 +1,12 @@
 window.t3lPage.register(({ signal }) => {
+  document.querySelectorAll('[data-order-add]').forEach(form => {
+    const dish = form.elements.dishId;
+    const price = form.elements.expectedUnitPrice;
+    const update = () => { price.value = dish.selectedOptions[0]?.dataset.price ?? ''; };
+    dish.addEventListener('change', update, { signal });
+    update();
+  });
+
   document.querySelectorAll('[data-payment-form]').forEach(form => {
     const method = form.querySelector('[data-payment-method]');
     const field = form.querySelector('[data-payment-reference]');

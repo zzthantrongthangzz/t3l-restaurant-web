@@ -338,6 +338,7 @@ public class WebController {
       form.setPreorderQuantities(Map.of());
       form.setPreorderNote(null);
       form.setPreorderExpectedTotal(null);
+      form.setPreorderExpectedAmounts(Map.of());
     } else if (!result.hasFieldErrors("preorderQuantities")) {
       try {
         preorders.selection(form);

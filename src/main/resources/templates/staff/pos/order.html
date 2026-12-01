@@ -61,6 +61,7 @@
                   <strong th:text="${#numbers.formatInteger(dish.price, 1, 'POINT') + ' đ'}"></strong>
                   <form th:if="${editable}" method="post" data-partial-submit th:action="@{/staff/orders/{id}/items(id=${booking.id})}">
                     <input type="hidden" name="dishId" th:value="${dish.id}" />
+                    <input type="hidden" name="expectedUnitPrice" th:value="${dish.price}" />
                     <input type="hidden" name="quantity" value="1" />
                     <input th:if="${order == null}" type="hidden" name="openIfNeeded" value="true" />
                     <button class="staff-button pos-square" type="submit" th:id="${'pos-add-' + dish.id}"

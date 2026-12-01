@@ -117,6 +117,7 @@ class AdminWorkspaceIntegrationTest {
   @Test
   void editsDishesFromTheSharedMenuWithAdminPermissions() throws Exception {
     String editPath = "/admin/dishes/" + dish + "/edit";
+    String historyPath = "/admin/dishes/" + dish + "/price-history";
     mvc.perform(get("/js/menu.js")).andExpect(status().isOk())
         .andExpect(content().string(containsString("filterCards")));
     mvc.perform(get("/js/theme.js")).andExpect(status().isOk())
@@ -126,11 +127,16 @@ class AdminWorkspaceIntegrationTest {
     mvc.perform(get("/menu").with(user("staff").roles("STAFF"))).andExpect(status().isOk())
         .andExpect(content().string(not(containsString(editPath))));
     mvc.perform(get(editPath).with(user("staff").roles("STAFF"))).andExpect(status().isForbidden());
+    mvc.perform(get(historyPath).with(user("staff").roles("STAFF"))).andExpect(status().isForbidden());
+    mvc.perform(get(historyPath).with(user("buyer").roles("BUYER"))).andExpect(status().isForbidden());
     admin(get("/admin/dashboard")).andExpect(content().string(matchesPattern(MENU_LINK)));
     admin(get("/menu")).andExpect(content().string(containsString(editPath)))
         .andExpect(content().string(containsString("<small>Quản trị viên</small>")));
     admin(get(editPath)).andExpect(status().isOk())
-        .andExpect(content().string(containsString("Tải ảnh lên Cloudinary")));
+        .andExpect(content().string(containsString("Tải ảnh lên Cloudinary")))
+        .andExpect(content().string(containsString(historyPath)));
+    admin(get(historyPath)).andExpect(status().isOk())
+        .andExpect(content().string(containsString("Chưa có lần thay đổi giá nào được ghi nhận.")));
 
     admin(post("/admin/dishes/" + dish).param("name", "Bít tết đã cập nhật").param("description", "Món thử")
         .param("price", "250000").param("categoryName", "Món chính").param("available", "true").param("_published", "on"))
@@ -138,6 +144,23 @@ class AdminWorkspaceIntegrationTest {
     admin(get("/menu")).andExpect(content().string(containsString("Bít tết đã cập nhật")))
         .andExpect(content().string(containsString("Đang ẩn")));
     mvc.perform(get("/menu")).andExpect(content().string(not(containsString("Bít tết đã cập nhật"))));
+
+    admin(post("/admin/dishes/" + dish).param("name", "Bít tết đổi tên").param("description", "Mô tả khác")
+        .param("price", "250000").param("categoryName", "Món chính")).andExpect(redirectedUrl("/menu"));
+    admin(post("/admin/dishes/" + dish).param("name", "Bít tết đổi tên").param("description", "Mô tả khác")
+        .param("price", "150000").param("categoryName", "Danh mục không tồn tại"))
+        .andExpect(model().attributeHasErrors("form"));
+    admin(post("/admin/dishes/" + dish).param("name", "Bít tết đổi tên").param("description", "Mô tả khác")
+        .param("price", "230000").param("categoryName", "Món chính")).andExpect(redirectedUrl("/menu"));
+
+    admin(get(historyPath)).andExpect(status().isOk())
+        .andExpect(content().string(containsString("Bít tết đổi tên")))
+        .andExpect(content().string(containsString(">admin</td>")))
+        .andExpect(content().string(matchesPattern("(?s).*250\\.000 ₫ → 230\\.000 ₫.*200\\.000 ₫ → 250\\.000 ₫.*")));
+    assertEquals(2, jdbc.queryForObject("""
+        select count(*) from employee_activity
+        where target_type = 'DISH' and target_id = ? and operation = 'Thay đổi giá món'
+        """, Integer.class, dish));
   }
 
   @Test
@@ -178,17 +201,27 @@ class AdminWorkspaceIntegrationTest {
             .param("items[0].note", "x".repeat(121)))
         .andExpect(redirectedUrl("/menu?booking=" + code)).andExpect(flash().attributeExists("error"));
     assertEquals(0, jdbc.queryForObject("select count(*) from dining_order_items", Integer.class));
-    for (int attempt = 0; attempt < 2; attempt++) {
-      mvc.perform(post(orderPath).session(session).with(buyer).with(csrf()).param("items[0].dishId", String.valueOf(dish)).param("items[0].quantity", "3")
-              .param("items[0].note", "  Không bỏ hành  "))
-          .andExpect(redirectedUrl("/reservations/lookup?code=" + code));
-    }
+    mvc.perform(post(orderPath).session(session).with(buyer).with(csrf()).param("items[0].dishId", String.valueOf(dish))
+            .param("items[0].quantity", "3").param("items[0].expectedUnitPrice", "200000").param("items[0].note", "  Không bỏ hành  "))
+        .andExpect(redirectedUrl("/reservations/lookup?code=" + code));
+    admin(post("/admin/dishes/" + dish).param("name", "Bít tết QA").param("description", "Mô tả")
+        .param("price", "250000").param("categoryName", "Món chính").param("available", "true").param("published", "true"))
+        .andExpect(redirectedUrl("/menu"));
+    mvc.perform(post(orderPath).session(session).with(buyer).with(csrf()).param("items[0].dishId", String.valueOf(dish))
+            .param("items[0].quantity", "3").param("items[0].expectedUnitPrice", "200000"))
+        .andExpect(redirectedUrl("/menu?booking=" + code)).andExpect(flash().attribute("error", containsString("đã thay đổi")));
+    assertEquals(1, jdbc.queryForObject("select count(*) from dining_order_items", Integer.class));
+    assertEquals(420000L, jdbc.queryForObject("select deposit_amount from reservations", Long.class));
+    mvc.perform(post(orderPath).session(session).with(buyer).with(csrf()).param("items[0].dishId", String.valueOf(dish))
+            .param("items[0].quantity", "3").param("items[0].expectedUnitPrice", "250000").param("items[0].note", "  Không bỏ hành  "))
+        .andExpect(redirectedUrl("/reservations/lookup?code=" + code));
     assertEquals(code, jdbc.queryForObject(
         "select reservations.code from dining_orders join reservations on reservation_id = reservations.id", String.class));
     assertEquals(2, jdbc.queryForObject("select count(*) from dining_order_items", Integer.class));
     assertEquals(6, jdbc.queryForObject("select sum(quantity) from dining_order_items", Integer.class));
     assertEquals("Không bỏ hành", jdbc.queryForObject("select distinct note from dining_order_items", String.class));
-    assertEquals(840000L, jdbc.queryForObject("select deposit_amount from reservations", Long.class));
+    assertEquals(List.of(200000L, 250000L), jdbc.queryForList("select unit_price from dining_order_items order by id", Long.class));
+    assertEquals(945000L, jdbc.queryForObject("select deposit_amount from reservations", Long.class));
     mvc.perform(get("/reservations/lookup").param("code", code).session(session).with(buyer))
         .andExpect(content().string(containsString("Bít tết QA")))
         .andExpect(content().string(containsString("Không bỏ hành")));

@@ -21,6 +21,9 @@ public interface EmployeeActivityRepository extends JpaRepository<EmployeeActivi
   @Query("select distinct a.operation from EmployeeActivity a where a.actor = :actor order by a.operation")
   List<String> findOperationsByActor(String actor);
 
+  Page<EmployeeActivity> findByTargetTypeAndTargetIdAndOperationOrderByOccurredAtDescIdDesc(
+      String targetType, Long targetId, String operation, Pageable pageable);
+
   @Query("""
       select a as activity, r.id as reservationId,
         case when a.targetType = 'RESERVATION' then a.targetLabel else r.code end as reservationCode,

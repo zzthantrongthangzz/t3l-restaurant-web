@@ -108,21 +108,23 @@ public class DiningOrderService {
 
   @PreAuthorize("hasAnyRole('STAFF', 'ADMIN') and #actor == authentication.name")
   @Transactional(isolation = Isolation.READ_COMMITTED)
-  public void addItemOpeningOrder(Long reservationId, Long dishId, int quantity, String actor) {
+  public void addItemOpeningOrder(Long reservationId, Long dishId, int quantity, BigDecimal expectedUnitPrice, String actor) {
     Reservation booking = lockBooking(reservationId);
     requireSeated(booking);
-    addItem(requireDraft(openIfMissing(booking, actor)), dishId, quantity);
+    addItem(requireDraft(openIfMissing(booking, actor)), dishId, quantity, expectedUnitPrice);
   }
 
   @Transactional(isolation = Isolation.READ_COMMITTED)
-  public void addItem(Long reservationId, Long dishId, int quantity) {
-    addItem(draft(reservationId), dishId, quantity);
+  public void addItem(Long reservationId, Long dishId, int quantity, BigDecimal expectedUnitPrice) {
+    addItem(draft(reservationId), dishId, quantity, expectedUnitPrice);
   }
 
-  private void addItem(DiningOrder order, Long dishId, int quantity) {
+  private void addItem(DiningOrder order, Long dishId, int quantity, BigDecimal expectedUnitPrice) {
     validateQuantity(quantity);
-    Dish dish = dishes.findSellable(dishId)
-        .orElseThrow(() -> new BookingException(null, "Món không còn được bán."));
+    Dish dish = sellableDish(dishId);
+    if (expectedUnitPrice != null && expectedUnitPrice.compareTo(dish.getPrice()) != 0) {
+      throw new BookingException(null, "Giá món đã thay đổi. Vui lòng xem lại giá trong thực đơn rồi thêm món.");
+    }
     order.addItem(dish, quantity);
     vouchers.reprice(order,order.getCurrentTotal());
     activity.record("Thêm món vào hóa đơn", "DINING_ORDER", order.getId(), order.getInvoiceNumber(),
@@ -134,6 +136,7 @@ public class DiningOrderService {
     DiningOrder order = draft(reservationId);
     DiningOrderItem item = order.getItems().stream().filter(line -> line.getId().equals(itemId)).findFirst()
         .orElseThrow(() -> new BookingException(null, "Không tìm thấy món trong hóa đơn này."));
+    int addedPortions = 0;
     if (cancel) item.cancel();
     else {
       if (item.isCancelled()) throw new BookingException(null, "Món này đã bị hủy.");
@@ -144,12 +147,32 @@ public class DiningOrderService {
         quantity = item.getQuantity() + delta;
       }
       validateQuantity(quantity);
-      item.changeQuantity(quantity);
+      int increase = quantity - item.getQuantity();
+      if (increase > 0) {
+        Dish dish = sellableDish(item.getDishId());
+        if (item.getUnitPrice().compareTo(dish.getPrice()) != 0) {
+          throw new BookingException(null, "Món đã đổi giá. Hãy gọi thêm từ thực đơn để áp dụng giá mới cho phần thêm.");
+        }
+        if (item.isPreordered()) {
+          order.addItem(dish, increase, item.getNote());
+          addedPortions = increase;
+        }
+      }
+      if (addedPortions == 0) item.changeQuantity(quantity);
     }
     boolean voucherChanged = vouchers.reprice(order,order.getCurrentTotal());
-    activity.record(cancel ? "Hủy món khỏi hóa đơn" : "Đổi số lượng món", "DINING_ORDER_ITEM", item.getId(),
-        order.getInvoiceNumber(), item.getDishName() + (cancel ? " · Đã hủy" : " · Số lượng " + quantity));
+    if (addedPortions > 0) {
+      activity.record("Thêm món vào hóa đơn", "DINING_ORDER", order.getId(), order.getInvoiceNumber(),
+          item.getDishName() + " × " + addedPortions + " · Gọi thêm trong lúc phục vụ");
+    } else {
+      activity.record(cancel ? "Hủy món khỏi hóa đơn" : "Đổi số lượng món", "DINING_ORDER_ITEM", item.getId(),
+          order.getInvoiceNumber(), item.getDishName() + (cancel ? " · Đã hủy" : " · Số lượng " + quantity));
+    }
     return voucherChanged;
+  }
+
+  private Dish sellableDish(Long dishId) {
+    return dishes.findSellable(dishId).orElseThrow(() -> new BookingException(null, "Món không còn được bán."));
   }
 
   @Transactional(isolation = Isolation.READ_COMMITTED)

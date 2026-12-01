@@ -38,6 +38,13 @@ public class AdminController {
     return formPage(id, model);
   }
 
+  @GetMapping("/{id}/price-history")
+  public String priceHistory(@PathVariable Long id, @RequestParam(defaultValue = "0") int page, Model model) {
+    model.addAttribute("dish", dishes.findById(id));
+    model.addAttribute("history", dishes.priceHistory(id, page));
+    return "admin/dish-price-history";
+  }
+
   @PostMapping({"", "/{id}"})
   public String save(@PathVariable(required = false) Long id, @Valid @ModelAttribute("form") DishForm form,
       BindingResult result, Model model, RedirectAttributes redirect) {

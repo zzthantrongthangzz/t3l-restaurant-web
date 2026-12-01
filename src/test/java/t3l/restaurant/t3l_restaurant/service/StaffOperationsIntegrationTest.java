@@ -1081,7 +1081,12 @@ class StaffOperationsIntegrationTest {
     bookings.submitDepositReference(id, buyer.getId(), "QA-PREORDER-BASE");
     verifyDeposit(id, "QA-PREORDER-BASE", "350000", true).andExpect(flash().attributeExists("notice"));
 
-    jdbc.update("update dishes set price=300000 where id=?", dishId);
+    mvc.perform(post("/admin/dishes/" + dishId).with(user("admin").roles("ADMIN")).with(csrf())
+        .param("name", "Bít tết").param("description", "Bít tết nướng").param("price", "300000")
+        .param("categoryName", "Món chính").param("available", "true").param("published", "true"))
+        .andExpect(redirectedUrl("/menu"));
+    assertEquals(new BigDecimal("500000"), preorders.order(id).getPreorderTotal());
+    assertEquals(new BigDecimal("350000"), reservations.findOneById(id).orElseThrow().getDepositAmount());
     mvc.perform(get(page).with(user(buyer.getUsername()).roles("BUYER")))
         .andExpect(status().isOk()).andExpect(content().string(containsString("Để sốt riêng")));
     mvc.perform(get(page).with(user(other.getUsername()).roles("BUYER"))).andExpect(status().isNotFound());
@@ -1111,12 +1116,31 @@ class StaffOperationsIntegrationTest {
     staff(post("/staff/shift/open").param("openingCash", "0")).andExpect(flash().attributeExists("notice"));
     step(id, "CHECKED_IN").andExpect(flash().attributeExists("notice"));
     step(id, "SEATED").andExpect(flash().attributeExists("notice"));
-    staff(post("/staff/orders/" + id + "/open")).andExpect(flash().attributeExists("notice"));
-    staff(post("/staff/orders/" + id + "/finalize")).andExpect(flash().attributeExists("notice"));
-    payCash("/staff/orders/" + id).andExpect(flash().attributeExists("notice"));
+    String orderPath = "/staff/orders/" + id;
+    staff(post(orderPath + "/open")).andExpect(flash().attributeExists("notice"));
+    var oldItem = order.getPreorderItems().getFirst();
+    var currentItem = order.getPreorderItems().getLast();
+    staff(post(orderPath + "/items/" + oldItem.getId()).param("delta", "1"))
+        .andExpect(flash().attribute("error", containsString("Món đã đổi giá")));
+    staff(post(orderPath + "/items/" + currentItem.getId()).param("delta", "1"))
+        .andExpect(flash().attributeExists("notice"));
+    assertEquals(new BigDecimal("800000"), preorders.order(id).getPreorderTotal());
+    jdbc.update("update dishes set price=360000 where id=?", dishId);
+    staff(post(orderPath + "/items").param("dishId", dishId.toString()).param("quantity", "1").param("expectedUnitPrice", "300000"))
+        .andExpect(flash().attribute("error", containsString("Giá món đã thay đổi")));
+    staff(post(orderPath + "/items").param("dishId", dishId.toString()).param("quantity", "1").param("expectedUnitPrice", "360000"))
+        .andExpect(flash().attributeExists("notice"));
+    staff(post(orderPath + "/finalize")).andExpect(flash().attributeExists("notice"));
+    jdbc.update("update dishes set price=420000 where id=?", dishId);
+    payCash(orderPath).andExpect(flash().attributeExists("notice"));
     assertEquals(1L, id("select count(*) from dining_orders"));
-    assertEquals(800000L, id("select total_amount from dining_orders"));
-    assertEquals(240000L, id("select amount from dining_payments"));
+    assertEquals(1460000L, id("select total_amount from dining_orders"));
+    assertEquals(560000L, id("select deposit_applied from dining_payments"));
+    assertEquals(900000L, id("select amount from dining_payments"));
+    staff(get(orderPath + "/receipt")).andExpect(status().isOk())
+        .andExpect(content().string(containsString("250.000")))
+        .andExpect(content().string(containsString("360.000")))
+        .andExpect(content().string(not(containsString("420.000"))));
   }
 
   @Test
@@ -1127,6 +1151,19 @@ class StaffOperationsIntegrationTest {
     form.setPreorderQuantities(Map.of(dishId, 2));
     form.setPreorderExpectedTotal(new BigDecimal("1"));
     assertThrows(BookingException.class, () -> bookings.create(form, buyer));
+    jdbc.update("insert into dishes(name,description,price,category_name,available) values ('Món thứ hai','',150000,'Món chính',true)");
+    long secondDish = id("select id from dishes where name='Món thứ hai'");
+    form.setPreorderQuantities(Map.of(dishId, 1, secondDish, 1));
+    form.setPreorderExpectedTotal(new BigDecimal("400000"));
+    form.setPreorderExpectedAmounts(Map.of(dishId, new BigDecimal("200000"), secondDish, new BigDecimal("200000")));
+    assertThrows(BookingException.class, () -> bookings.create(form, buyer));
+    mvc.perform(post("/reservations/quote").with(csrf()).with(user(buyer.getUsername()).roles("BUYER"))
+        .param("date", TODAY.toString()).param("time", "14:00").param("guests", "3")
+        .param("preorderQuantities[" + dishId + "]", "1").param("preorderQuantities[" + secondDish + "]", "1")
+        .param("preorderExpectedAmounts[" + dishId + "]", "200000").param("preorderExpectedAmounts[" + secondDish + "]", "200000"))
+        .andExpect(status().isBadRequest()).andExpect(jsonPath("$.field").value("preorderQuantities"));
+    form.setPreorderQuantities(Map.of(dishId, 2));
+    form.setPreorderExpectedAmounts(Map.of());
     form.setPreorderExpectedTotal(null);
     var booking = bookings.create(form, buyer);
     form.setPreorderQuantities(Map.of(dishId, 3));
@@ -1134,6 +1171,8 @@ class StaffOperationsIntegrationTest {
     jdbc.update("update dishes set price=300000 where id=?", dishId);
     staff(post("/staff/reservations/requests/" + request.getId() + "/review").param("decision", "APPROVE"))
         .andExpect(flash().attributeExists("error"));
+    assertEquals(new BigDecimal("500000"), preorders.order(booking.getId()).getPreorderTotal());
+    assertEquals(new BigDecimal("350000"), reservations.findOneById(booking.getId()).orElseThrow().getDepositAmount());
     jdbc.update("update dishes set available=false where id=?", dishId);
     mvc.perform(get("/admin/reservations/" + booking.getId()).with(user("admin").roles("ADMIN")))
         .andExpect(status().isOk()).andExpect(content().string(containsString("Hết hoặc ngừng bán")));

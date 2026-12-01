@@ -13,7 +13,11 @@
         method="post" enctype="multipart/form-data">
     <div class="staff-panel dish-editor-fields">
       <div th:replace="~{admin/fragments/shell :: errors}"></div>
-      <h2>Thông tin món</h2>
+      <div class="staff-panel-heading">
+        <h2>Thông tin món</h2>
+        <a class="staff-button is-outline" th:if="${dishId != null}"
+           th:href="@{/admin/dishes/{id}/price-history(id=${dishId})}">Lịch sử giá</a>
+      </div>
       <div class="staff-form-grid">
         <label class="staff-field">Tên món<input th:field="*{name}" required maxlength="140" /></label>
         <label class="staff-field">Giá (₫)<input th:field="*{price}" type="number" min="1" max="999999999999" step="1" required /></label>

@@ -1,5 +1,6 @@
 package t3l.restaurant.t3l_restaurant.repository;
 
+import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
@@ -17,6 +18,10 @@ public interface DishRepository extends JpaRepository<Dish, Long> {
 
   @Query("select d from Dish d where d.id = :id and " + SELLABLE)
   Optional<Dish> findSellable(@Param("id") Long id);
+
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query("select d from Dish d where d.id = :id")
+  Optional<Dish> findByIdForUpdate(@Param("id") Long id);
 
   @Query("select d from Dish d where d.id in :ids and " + SELLABLE)
   List<Dish> findSellableByIdIn(@Param("ids") java.util.Collection<Long> ids);

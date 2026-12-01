@@ -73,10 +73,19 @@ public class PreorderService {
   public Quote quote(PreorderForm form, DiningOrder order) {
     var quantities = selection(form);
     Quote quote = quote(quantities, form.getPreorderNote(), order);
-    if (form.getPreorderExpectedTotal() != null && form.getPreorderExpectedTotal().compareTo(quote.total()) != 0) {
-      throw new BookingException("preorderQuantities", "Giá món đã thay đổi. Vui lòng xem lại giỏ món và xác nhận tổng mới.");
+    if (amountsChanged(form.getPreorderExpectedAmounts(), quote)
+        || (form.getPreorderExpectedTotal() != null && form.getPreorderExpectedTotal().compareTo(quote.total()) != 0)) {
+      throw new BookingException("preorderQuantities", "Giá món đã thay đổi. Vui lòng mở lại biểu mẫu để kiểm tra giá mới trước khi xác nhận.");
     }
     return new Quote(quote.lines(),quote.note(),form.getVoucherCode());
+  }
+
+  private boolean amountsChanged(Map<Long, BigDecimal> expected, Quote quote) {
+    if (expected == null || expected.isEmpty()) return false;
+    var amounts = quote.lines().stream().collect(Collectors.toMap(Line::dishId, Line::amount, BigDecimal::add));
+    return !expected.keySet().equals(amounts.keySet())
+        || expected.entrySet().stream().anyMatch(entry -> entry.getValue() == null
+            || entry.getValue().compareTo(amounts.get(entry.getKey())) != 0);
   }
 
   Quote quote(Map<Long, Integer> quantities, String note, DiningOrder order) {

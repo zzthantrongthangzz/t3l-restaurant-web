@@ -249,6 +249,9 @@ public class ReservationService {
     for (var item : form.getItems()) {
       var dish = dishes.findSellable(item.getDishId()).orElseThrow(() ->
           new BookingException(null, "Một món đã ngừng phục vụ. Vui lòng chọn lại."));
+      if (item.getExpectedUnitPrice() != null && item.getExpectedUnitPrice().compareTo(dish.getPrice()) != 0) {
+        throw new BookingException(null, "Giá món “" + dish.getName() + "” đã thay đổi. Vui lòng xem giá mới và chọn lại món.");
+      }
       order.addItem(dish, item.getQuantity(), item.getNote(), booking.isOpenBooking());
     }
     orders.save(order);

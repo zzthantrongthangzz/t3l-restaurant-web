@@ -216,7 +216,11 @@ window.t3lPage.register(({ signal, state }) => {
         input.type = 'hidden';
         input.name = 'preorderQuantities[' + item.id + ']';
         input.value = item.quantity;
-        inputs.append(input);
+        const expectedAmount = document.createElement('input');
+        expectedAmount.type = 'hidden';
+        expectedAmount.name = 'preorderExpectedAmounts[' + item.id + ']';
+        expectedAmount.value = price.toString();
+        inputs.append(input, expectedAmount);
       });
 
       picker.querySelector('[data-preorder-expected]').value = total.toString();
