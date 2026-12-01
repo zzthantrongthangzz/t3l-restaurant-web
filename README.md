@@ -43,7 +43,7 @@ Spring Security dùng **session và CSRF** cho form web. Các API trong `/api/**
 
 | Role | Chức năng |
 | --- | --- |
-| **GUEST** | Xem giới thiệu, thực đơn, FAQ, liên hệ; dùng trợ lý; gửi yêu cầu giữ chỗ theo ngày, giờ và số khách qua form. Bắt buộc có số điện thoại. Có thể tra cứu theo số đã đặt trong phạm vi thông tin được phép xem. |
+| **GUEST** | Xem giới thiệu, thực đơn, FAQ, liên hệ; dùng trợ lý; gửi yêu cầu giữ chỗ theo ngày, giờ và số khách qua form. Bắt buộc có số điện thoại. Tra cứu lượt đặt bằng mã đặt bàn và số điện thoại đã dùng khi đặt. |
 | **BUYER** | Có các chức năng công khai. Đăng nhập, quản lý hồ sơ, đặt món kèm bàn, dùng voucher hợp lệ, xem lịch sử và hóa đơn của mình, gửi yêu cầu đổi lịch, đổi món hoặc hủy. |
 | **STAFF** | Duyệt hoặc hủy yêu cầu, mở ca, tra cứu khách, tạo đặt bàn ngay/đặt trước, check-in và nhận bàn, chuyển bàn, gọi món, chốt hóa đơn, ghi nhận thanh toán và kết ca. Dùng sơ đồ bàn nội bộ. |
 | **ADMIN** | Có quyền vận hành của STAFF và các trang quản trị. Quản lý tài khoản, danh mục bàn, thực đơn, voucher, FAQ, liên hệ, cấu hình, doanh thu, phân tích hành vi và nhật ký. Các trang tài khoản khách hàng riêng yêu cầu role BUYER. |

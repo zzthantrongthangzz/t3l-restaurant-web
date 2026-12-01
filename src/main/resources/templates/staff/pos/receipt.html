@@ -13,11 +13,11 @@
   <body>
     <div class="receipt-controls">
       <button type="button" data-receipt-print th:text="${paid ? 'In biên nhận thanh toán' : 'In hóa đơn tính tiền'}"></button>
-      <a th:href="@{/staff/orders/{id}(id=${booking.id})}">Về hóa đơn</a>
+      <a th:href="@{${opsBase + '/orders/{id}'}(id=${booking.id})}">Về hóa đơn</a>
       <p role="alert" data-receipt-error hidden></p>
     </div>
     <main class="receipt" th:attr="data-auto-print=${autoPrint},
-         data-status-url=@{/staff/orders/{id}/payment-status(id=${booking.id})},
+         data-status-url=@{${opsBase + '/orders/{id}/payment-status'}(id=${booking.id})},
          data-payment-state=${invoicePaymentStatus.status},data-payment-code=${invoicePaymentStatus.paymentCode},
          data-invoice-version=${invoicePaymentStatus.invoiceVersion}">
       <header class="receipt-center receipt-brand">

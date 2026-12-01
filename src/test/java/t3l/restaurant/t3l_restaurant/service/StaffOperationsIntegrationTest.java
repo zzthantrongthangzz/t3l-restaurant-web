@@ -650,6 +650,36 @@ class StaffOperationsIntegrationTest {
   }
 
   @Test
+  void walkInOpensTheActorsShiftAndContinuesAtTheSelectedTable() throws Exception {
+    staff(post("/staff/shift/open").param("openingCash", "0")).andExpect(flash().attributeExists("notice"));
+    var admin = user("admin").roles("ADMIN");
+    var table = tableOne.toString();
+    mvc.perform(get("/admin/tables").with(admin))
+        .andExpect(content().string(containsString("data-table-action=\"walk-in\"")));
+    mvc.perform(get("/admin/reservations/new").with(admin).param("tableId", table)
+        .param("guests", "3").param("walkIn", "true").param("popup", "true"))
+        .andExpect(content().string(containsString("Mở ca và tiếp tục")));
+    staff(get("/staff/reservations/new").param("tableId", table).param("walkIn", "true").param("popup", "true"))
+        .andExpect(content().string(containsString("Tra cứu khách hàng")));
+    mvc.perform(post("/admin/shift/open").with(admin).with(csrf()).param("walkInTable", table)
+        .param("guests", "3").param("popup", "true").param("openingCash", "-1"))
+        .andExpect(model().attributeExists("shiftError"));
+    for (int attempt = 0; attempt < 2; attempt++) {
+      mvc.perform(post("/admin/shift/open").with(admin).with(csrf()).param("walkInTable", table)
+          .param("guests", "3").param("popup", "true").param("openingCash", "100000"))
+          .andExpect(model().attribute("selectedTable", tableOne))
+          .andExpect(model().attribute("bookingForm", org.hamcrest.Matchers.hasProperty("guests", org.hamcrest.Matchers.is(3))))
+          .andExpect(content().string(containsString("Tra cứu khách hàng")));
+    }
+    assertEquals(2L, id("select count(*) from staff_shifts"));
+    assertEquals(0L, id("select count(*) from reservations"));
+    mvc.perform(post("/admin/reservations").with(admin).with(csrf()).param("tableId", table)
+        .param("walkIn", "true").param("popup", "true").param("guests", "3").param("customerId", customerId("Khách tại bàn")))
+        .andExpect(redirectedUrl("/admin/tables"));
+    assertEquals(1L, id("select count(*) from reservations where table_id=" + tableOne + " and status='SEATED'"));
+  }
+
+  @Test
   void showsMorningServiceAndEveningReservationOnTheSameTableAndBlocksOverruns() throws Exception {
     clock.at(TODAY.atTime(7, 0));
     long evening = createPhone("Khách hẹn buổi tối", "18:00", tableOne, 3);
@@ -664,7 +694,14 @@ class StaffOperationsIntegrationTest {
         .andExpect(status().isOk()).andExpect(staffTable("OCCUPIED", morning, evening))
         .andExpect(content().string(containsString("class=\"table-board-card-line is-serving-end\"")))
         .andExpect(content().string(containsString("Lịch tiếp theo 18:00")))
-        .andExpect(content().string(not(containsString(">Mở ca làm việc<"))));
+        .andExpect(content().string(containsString(">Mở ca làm việc<")))
+        .andExpect(content().string(containsString("Tạm ngưng bàn")));
+    var admin = user("admin").roles("ADMIN");
+    mvc.perform(post("/admin/shift/open").with(admin).with(csrf()).param("openingCash", "0"))
+        .andExpect(flash().attributeExists("notice"));
+    mvc.perform(get("/admin/tables").with(admin))
+        .andExpect(content().string(containsString("Nhận khách đến ngay")))
+        .andExpect(content().string(containsString("/admin/tables/" + tableTwo + "/availability")));
     staff(get("/staff/tables").param("time", "17:00")).andExpect(staffTable("RESERVED", evening, null))
         .andExpect(content().string(not(containsString("data-table-action=\"checkout\""))));
     mvc.perform(get("/admin/tables").param("time", "17:00").with(user("admin").roles("ADMIN")))
@@ -1592,8 +1629,19 @@ class StaffOperationsIntegrationTest {
       String code = reservations.findOneById(id).orElseThrow().getCode();
       String details = "/staff/reservations/" + id;
       String preorder = "/reservations/" + code + "/preorder";
-      staff(get(details)).andExpect(content().string(containsString("/menu?booking=" + code)));
-      staff(get("/menu").param("booking", code)).andExpect(content().string(containsString(preorder)));
+      if (id == reserved) {
+        staff(get(details)).andExpect(content().string(containsString("/menu?booking=" + code)));
+        staff(get("/menu").param("booking", code)).andExpect(content().string(containsString(preorder)));
+      } else {
+        for (String role : List.of("staff", "admin")) {
+          var actor = user(role).roles(role.toUpperCase(java.util.Locale.ROOT));
+          String pos = "/" + role + "/orders/" + id;
+          mvc.perform(get("/" + role + "/reservations/" + id).with(actor)).andExpect(content().string(containsString(pos)));
+          mvc.perform(get("/menu").param("booking", code).with(actor)).andExpect(redirectedUrl(pos));
+          mvc.perform(get(pos).with(actor)).andExpect(view().name("staff/pos/order"))
+              .andExpect(content().string(containsString(pos + "/items")));
+        }
+      }
       staff(post(preorder).param("items[0].dishId", dishId.toString()).param("items[0].quantity", "2")
           .param("items[0].note", "Ít cay")).andExpect(redirectedUrl(details));
       staff(get("/staff/orders/" + id)).andExpect(status().isOk())
@@ -1609,7 +1657,7 @@ class StaffOperationsIntegrationTest {
         .andExpect(flash().attributeExists("notice"));
     for (long id : List.of(reserved, arrived)) {
       String code = reservations.findOneById(id).orElseThrow().getCode();
-      staff(get("/menu").param("booking", code)).andExpect(content().string(containsString("data-add")));
+      if (id == reserved) staff(get("/menu").param("booking", code)).andExpect(content().string(containsString("data-add")));
       staff(post("/reservations/" + code + "/preorder").param("items[0].dishId", dishId.toString())
           .param("items[0].quantity", "1").param("items[0].note", "Không hành"))
           .andExpect(redirectedUrl("/staff/reservations/" + id));
@@ -1682,6 +1730,11 @@ class StaffOperationsIntegrationTest {
     var admin = user("admin").roles("ADMIN");
     mvc.perform(post("/admin/shift/open").with(admin).with(csrf()).param("openingCash", "0"))
         .andExpect(flash().attributeExists("notice"));
+    mvc.perform(get("/admin/orders/" + first).with(admin))
+        .andExpect(view().name("staff/pos/order"))
+        .andExpect(content().string(containsString("Mã giao dịch chuyển khoản")));
+    mvc.perform(get("/admin/orders/" + first + "/receipt").with(admin))
+        .andExpect(status().isOk()).andExpect(view().name("staff/pos/receipt"));
     mvc.perform(post("/admin/orders/" + first + "/pay").with(admin).with(csrf())
         .param("method", "TRANSFER").param("received", "true").param("reference", " bank-009 "))
         .andExpect(flash().attributeExists("notice"));

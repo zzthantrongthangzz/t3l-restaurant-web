@@ -8,7 +8,7 @@
       <div class="staff-page-heading">
         <h1>Sơ đồ bàn</h1>
         <div class="staff-actions">
-          <a class="staff-button is-outline" th:if="${!adminBoard and !shiftOpen}" th:href="@{/staff/shift}">Mở ca làm việc</a>
+          <span data-board-open-shift th:hidden="${shiftOpen}"><a class="staff-button is-outline" th:href="@{${opsBase + '/shift'}}">Mở ca làm việc</a></span>
           <a class="staff-link" th:href="@{${opsBase + '/reservations'}}"
              th:text="${adminBoard ? 'Danh sách &amp; duyệt đặt bàn' : 'Danh sách đặt bàn'}"></a>
           <a class="staff-link" th:if="${adminBoard}" th:href="@{/admin/inventory}">Danh mục bàn</a>
@@ -46,23 +46,16 @@
                 : (selectedDate == today ? 'Tình trạng hiện tại' : 'Lịch cả ngày'))}"></p>
           <p data-board-total role="status" th:text="${board.size() + ' bàn'}"></p>
         </div>
-        <div class="table-board-legend" th:unless="${adminBoard}" role="group" aria-label="Lọc theo trạng thái bàn">
+        <div class="table-board-legend" role="group" aria-label="Lọc theo trạng thái bàn">
           <button type="button" data-board-state="" aria-pressed="true">Tất cả <strong data-count th:text="${board.size()}"></strong></button>
-          <button type="button" data-board-state="FREE" aria-pressed="false">Trống <strong data-count></strong></button>
-          <button type="button" data-board-state="RESERVED" aria-pressed="false">Đã đặt <strong data-count></strong></button>
-          <button type="button" data-board-state="ARRIVING" aria-pressed="false">Chờ nhận khách <strong data-count></strong></button>
-          <button type="button" data-board-state="OCCUPIED" aria-pressed="false">Đang phục vụ <strong data-count></strong></button>
-          <button type="button" data-board-state="PENDING" aria-pressed="false">Đợi xác nhận <strong data-count></strong></button>
-          <button type="button" data-board-state="WAITING" aria-pressed="false">Có lịch chờ <strong data-count></strong></button>
-          <button type="button" data-board-state="INACTIVE" aria-pressed="false">Tạm ngưng <strong data-count></strong></button>
-          <button type="button" data-board-state="TOO_SMALL" aria-pressed="false">Không đủ chỗ <strong data-count></strong></button>
-        </div>
-        <div class="table-board-legend admin-board-stats" th:if="${adminBoard}" role="group" aria-label="Lọc theo trạng thái bàn">
-          <button type="button" data-board-state="" aria-pressed="true"><span>Tổng số bàn</span><strong data-count th:text="${board.size()}"></strong></button>
-          <button type="button" data-board-state="FREE" aria-pressed="false"><span>Bàn trống</span><strong data-count th:text="${boardCounts.getOrDefault('FREE', 0)}"></strong></button>
-          <button type="button" data-board-state="WAITING" aria-pressed="false"><span>Có lịch chờ</span><strong data-count th:text="${boardCounts.getOrDefault('WAITING', 0)}"></strong></button>
-          <button type="button" data-board-state="OCCUPIED" aria-pressed="false"><span>Đang phục vụ</span><strong data-count th:text="${boardCounts.getOrDefault('OCCUPIED', 0)}"></strong></button>
-          <button type="button" data-board-state="INACTIVE" aria-pressed="false"><span>Tạm ngưng</span><strong data-count th:text="${boardCounts.getOrDefault('INACTIVE', 0)}"></strong></button>
+          <button type="button" data-board-state="FREE" aria-pressed="false">Trống <strong data-count th:text="${boardCounts.getOrDefault('FREE', 0)}"></strong></button>
+          <button type="button" data-board-state="RESERVED" aria-pressed="false">Đã đặt <strong data-count th:text="${boardCounts.getOrDefault('RESERVED', 0)}"></strong></button>
+          <button type="button" data-board-state="ARRIVING" aria-pressed="false">Chờ nhận khách <strong data-count th:text="${boardCounts.getOrDefault('ARRIVING', 0)}"></strong></button>
+          <button type="button" data-board-state="OCCUPIED" aria-pressed="false">Đang phục vụ <strong data-count th:text="${boardCounts.getOrDefault('OCCUPIED', 0)}"></strong></button>
+          <button type="button" data-board-state="PENDING" aria-pressed="false">Đợi xác nhận <strong data-count th:text="${boardCounts.getOrDefault('PENDING', 0)}"></strong></button>
+          <button type="button" data-board-state="WAITING" aria-pressed="false">Có lịch chờ <strong data-count th:text="${boardCounts.getOrDefault('WAITING', 0)}"></strong></button>
+          <button type="button" data-board-state="INACTIVE" aria-pressed="false">Tạm ngưng <strong data-count th:text="${boardCounts.getOrDefault('INACTIVE', 0)}"></strong></button>
+          <button type="button" data-board-state="TOO_SMALL" aria-pressed="false">Không đủ chỗ <strong data-count th:text="${boardCounts.getOrDefault('TOO_SMALL', 0)}"></strong></button>
         </div>
         <p class="staff-muted" th:if="${selectedTime == null}">Một bàn có lịch chờ vẫn có thể đang trống hoặc đang phục vụ.</p>
       </section>
@@ -76,7 +69,7 @@
           <div class="table-plan-grid table-board-grid">
         <article class="table-board-card" th:each="item : ${rows}" th:with="table=${item.table},booking=${item.current},
             next=${item.nextBooking}, state=${item.state.name()}"
-            th:attr="data-state=${state},data-kind=${table.kind.name()},data-label=${table.code},data-summary-state=${adminBoard ? item.summaryCategory : null},data-has-waiting=${item.hasWaitingBooking},data-search=${table.code + ' ' + table.kind.label}">
+            th:attr="data-state=${state},data-kind=${table.kind.name()},data-label=${table.code},data-has-waiting=${item.hasWaitingBooking},data-search=${table.code + ' ' + table.kind.label}">
           <button class="table-board-select" type="button" aria-pressed="false" aria-haspopup="dialog" data-select-table>
             <span class="table-board-card-head">
               <span class="table-board-card-icon"><img th:replace="~{staff/fragments/shell :: tableImage(${table},${state})}" alt="" /></span>
@@ -91,7 +84,7 @@
                 <time th:text="${#temporals.format(booking.startsAt, 'HH:mm')}"></time>
                 <span th:title="${booking.guestName}" th:text="${booking.guestName + ' · ' + booking.guestCount + ' khách'}"></span>
               </span>
-              <span class="table-board-card-line is-serving-end" th:if="${adminBoard and item.servingUntil != null}">
+              <span class="table-board-card-line is-serving-end" th:if="${item.servingUntil != null}">
                 <span>Dự kiến trả</span><time th:text="${#temporals.format(item.servingUntil, 'HH:mm')}"></time>
               </span>
               <span class="table-board-card-line is-next" th:if="${next != null}" th:classappend="${item.serviceAtRisk ? ' is-at-risk' : ''}">
@@ -112,18 +105,17 @@
               <span th:if="${booking.status == 'CHECKED_IN' and item.operational}">Khách đã check-in</span>
               <span th:if="${item.servingUntil != null}" th:text="${'Dự kiến trả bàn ' + #temporals.format(item.servingUntil, 'HH:mm')}"></span>
             </div>
-            <p class="table-board-timing" th:if="${item.canWalkIn and item.nextBooking != null and (!adminBoard or shiftOpen)}"
+            <p class="table-board-timing" th:if="${item.canWalkIn and item.nextBooking != null}"
                th:text="${'Có thể phục vụ ngay trong ' + duration + ' phút. Cần trả bàn trước lịch ' + #temporals.format(item.nextBooking.startsAt, 'HH:mm') + '.'}"></p>
-            <p class="table-board-timing" th:if="${adminBoard and item.canWalkIn and !shiftOpen}">Cần mở ca làm trước khi nhận khách đến ngay.</p>
             <div class="table-board-commands">
-              <a class="staff-button" data-table-action="walk-in" th:if="${item.canWalkIn and (!adminBoard or shiftOpen)}"
+              <a class="staff-button" data-table-action="walk-in" th:if="${item.canWalkIn}"
                  th:href="@{${opsBase + '/reservations/new'}(tableId=${table.id},guests=${selectedGuests},walkIn=true)}">Nhận khách đến ngay</a>
               <a class="staff-button is-outline" data-table-action="reserve"
                  th:if="${state != 'INACTIVE' and state != 'TOO_SMALL' and !selectedDate.isBefore(today) and (selectedTime == null or state == 'FREE')}"
                  th:href="@{${opsBase + '/reservations/new'}(tableId=${table.id},date=${selectedDate.toString()},time=${selectedTime?.toString()},guests=${selectedGuests})}">Tạo đặt bàn</a>
               <th:block th:if="${booking != null}" th:with="actions=${item.actions}">
                 <form id="table-board-status" data-board-write
-                      th:if="${actions.confirm or (!adminBoard and actions.cancel) or (actions.receive and item.operational)}"
+                      th:if="${actions.confirm or actions.cancel or (actions.receive and item.operational)}"
                       th:action="@{${opsBase + '/reservations/{id}/status'}(id=${booking.id})}" method="post" hidden>
                   <input type="hidden" name="from" value="table" />
                   <input type="hidden" name="returnDate" th:value="${selectedDate.toString()}" />
@@ -145,17 +137,17 @@
                    th:attr="data-move-url=@{${opsBase + '/reservations/{id}/table'}(id=${booking.id})}"
                    th:href="@{${opsBase + '/reservations/{id}'}(id=${booking.id},move=true)} + '#move-table'">Chuyển bàn</a>
                 <a class="staff-button is-outline" data-table-action="order"
-                   th:if="${item.canOrder and (item.operational or booking.openBooking)}"
-                   th:href="@{/menu(booking=${booking.code})}" th:text="${state != 'OCCUPIED' ? 'Thêm món đặt trước' : 'Đặt món'}"></a>
+                   th:if="${item.canOrder and booking.openBooking}"
+                   th:href="@{/menu(booking=${booking.code})}">Thêm món đặt trước</a>
                 <a class="staff-button" data-table-action="checkout" th:if="${state == 'OCCUPIED'}"
                    th:href="@{${opsBase + '/orders/{id}'}(id=${booking.id})}">Gọi món &amp; thanh toán</a>
                 <button class="staff-button is-danger" type="submit" form="table-board-status" data-table-action="cancel"
-                        th:if="${!adminBoard and actions.cancel}" name="status" value="CANCELLED" data-confirm="Hủy lượt đặt bàn chờ này?"
+                        th:if="${actions.cancel}" name="status" value="CANCELLED" data-confirm="Hủy lượt đặt bàn chờ này?"
                         th:text="${state == 'PENDING' ? 'Từ chối đặt bàn' : 'Hủy bàn chờ'}"></button>
               </th:block>
               <a class="staff-button is-outline" th:if="${adminBoard and state == 'INACTIVE'}"
                  th:href="@{/admin/inventory/{id}/edit(id=${table.id})}">Xem trong Danh mục bàn</a>
-              <form data-board-write th:if="${!adminBoard and (state == 'INACTIVE' or state == 'FREE')}"
+              <form data-board-write th:if="${state == 'INACTIVE' or state == 'FREE'}"
                     th:action="@{${opsBase + '/tables/{id}/availability'}(id=${table.id})}" method="post">
                 <input type="hidden" name="returnDate" th:value="${selectedDate.toString()}" />
                 <input type="hidden" name="returnTime" th:value="${selectedTime?.toString()}" />
@@ -211,6 +203,6 @@
         <div data-table-content></div>
       </dialog>
     </main>
-    <script data-page-script defer th:src="@{/js/table-board.js(v=reset-filters)}"></script>
+    <script data-page-script defer th:src="@{/js/table-board.js(v=walk-in-shift)}"></script>
   </body>
 </html>

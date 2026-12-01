@@ -133,6 +133,9 @@ public class WebController {
       response.setHeader("Cache-Control", "no-store");
       response.setHeader("Referrer-Policy", "no-referrer");
       var reservation = requireMenuBooking(booking, authentication);
+      if (isEmployee(authentication) && Reservation.SEATED.equals(reservation.getStatus())) {
+        return "redirect:" + (admin ? "/admin" : "/staff") + "/orders/" + reservation.getId();
+      }
       var order = diningOrders.findByReservation_Id(reservation.getId()).orElse(null);
       if (!reservationService.canAddMenuItems(reservation, order, isEmployee(authentication))) {
         throw new ResponseStatusException(HttpStatus.CONFLICT,

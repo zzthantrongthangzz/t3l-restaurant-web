@@ -1,6 +1,6 @@
 <section xmlns:th="http://www.thymeleaf.org" th:fragment="panel" class="staff-panel pos-payment" id="checkout"
     aria-labelledby="pos-payment-title" th:with="state=${invoicePaymentStatus.status}" data-pos-payment
-    th:attr="data-payment-status-url=@{/staff/orders/{id}/payment-status(id=${booking.id})},
+    th:attr="data-payment-status-url=@{${opsBase + '/orders/{id}/payment-status'}(id=${booking.id})},
              data-payment-state=${state},data-payment-code=${invoicePaymentStatus.paymentCode},
              data-invoice-version=${invoicePaymentStatus.invoiceVersion}">
   <th:block th:if="${paid}">
@@ -14,7 +14,7 @@
       <div><dt>Thời điểm</dt><dd th:text="${#temporals.format(payment.paidAt, 'dd/MM/yyyy HH:mm')}"></dd></div>
       <div th:if="${payment.transferReference != null}"><dt>Mã giao dịch</dt><dd th:text="${payment.transferReference}"></dd></div>
     </dl>
-    <a class="staff-button is-outline" th:href="@{/staff/orders}">Về danh sách bàn đang phục vụ</a>
+    <a class="staff-button is-outline" th:href="@{${opsBase + '/orders'}}">Về danh sách bàn đang phục vụ</a>
   </th:block>
   <th:block th:unless="${paid}">
     <h2 id="pos-payment-title">Theo dõi thanh toán</h2>
@@ -33,20 +33,28 @@
           <button class="staff-button is-outline" type="button" data-copy-payment-code>Sao chép</button>
         </div>
       </div>
-      <form th:if="${seated and qrIssuing and (state == 'EXPIRED' or state == 'NEEDS_QR' or state == 'CLOSED')}"
-          th:action="@{/staff/orders/{id}/payment-intent(id=${booking.id})}" method="post" data-partial-submit>
+      <form th:if="${seated and ((qrIssuing and (state == 'EXPIRED' or state == 'NEEDS_QR' or state == 'CLOSED'))
+                or (demoEnabled and (invoiceCheckout == null or state == 'EXPIRED')))}"
+          th:action="@{${opsBase + '/orders/{id}/payment-intent'}(id=${booking.id})}" method="post" data-partial-submit>
         <button type="submit" class="staff-button is-outline">Tạo mã QR</button>
       </form>
+      <form th:if="${seated and demoEnabled and invoiceCheckout != null and invoiceCheckout.intent.demo and state == 'WAITING'}"
+          th:action="@{${opsBase + '/orders/{id}/payment-demo'}(id=${booking.id})}" method="post" data-partial-submit>
+        <button type="submit" class="staff-button is-outline">[DEMO] Giả lập chuyển khoản</button>
+      </form>
       <form th:if="${seated and state == 'RECEIVED' and invoicePaymentStatus.confirmEnabled}"
-          th:action="@{/staff/orders/{id}/pay(id=${booking.id})}" method="post" data-partial-submit>
+          th:action="@{${opsBase + '/orders/{id}/pay'}(id=${booking.id})}" method="post" data-partial-submit>
         <input type="hidden" name="method" value="TRANSFER" />
         <input type="hidden" name="paymentCode" th:value="${invoicePaymentStatus.paymentCode}" />
         <button type="submit" class="staff-button is-outline">Ghi nhận giao dịch SePay đã xác minh</button>
       </form>
     </div>
+    <th:block th:if="${opsBase == '/admin' and payable and seated and !qrPayments}">
+      <form th:replace="~{staff/fragments/order-payment :: manualTransfer}"></form>
+    </th:block>
     <form class="pos-cash" th:if="${payable and seated}" data-pos-cash
         th:attr="data-balance=${view.balance.toPlainString()}"
-        th:action="@{/staff/orders/{id}/pay(id=${booking.id})}" method="post" data-partial-submit>
+        th:action="@{${opsBase + '/orders/{id}/pay'}(id=${booking.id})}" method="post" data-partial-submit>
       <h3><svg th:replace="~{staff/fragments/shell :: icon('ticket')}"></svg> Thanh toán tiền mặt</h3>
       <input type="hidden" name="method" value="CASH" />
       <input type="hidden" name="expectedBalance" th:value="${view.balance.toPlainString()}" />
@@ -72,7 +80,7 @@
           th:text="${invoicePaymentStatus.cashBlockReason}"></p>
     </form>
     <form class="pos-cash" th:if="${!payable and seated}"
-        th:action="@{/staff/orders/{id}/pay(id=${booking.id})}" method="post" data-partial-submit>
+        th:action="@{${opsBase + '/orders/{id}/pay'}(id=${booking.id})}" method="post" data-partial-submit>
       <h3>Không còn tiền cần thu</h3>
       <p class="staff-muted" th:if="${view.depositApplied.signum() > 0}">Tiền cọc đã được khấu trừ vào hóa đơn.</p>
       <input type="hidden" name="method" value="DEPOSIT" />

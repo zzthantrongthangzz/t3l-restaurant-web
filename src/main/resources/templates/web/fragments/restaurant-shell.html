@@ -20,7 +20,7 @@
         <a th:href="@{/faq}" th:attr="aria-current=${activePage == 'faq' ? 'page' : null}">Câu hỏi thường gặp</a>
         <a class="site-utilities-link" href="#site-utilities">Quyền riêng tư và trợ lý</a>
         <a sec:authorize="hasRole('ADMIN')" th:href="@{/admin/dashboard}"><svg th:replace="~{web/fragments/restaurant-shell :: icon('work')}"></svg>Quản trị</a>
-        <a sec:authorize="hasRole('STAFF')" th:href="@{/staff/dashboard}"><svg th:replace="~{web/fragments/restaurant-shell :: icon('work')}"></svg>Vận hành</a>
+        <a sec:authorize="hasAnyRole('STAFF', 'ADMIN')" th:href="@{/staff/dashboard}"><svg th:replace="~{web/fragments/restaurant-shell :: icon('work')}"></svg>Vận hành</a>
         <div class="restaurant-mobile-account" th:if="${sidebarEmployee != null}">
           <div th:replace="~{account/fragments/sidebar :: employee}"></div>
         </div>

@@ -85,42 +85,36 @@ public class StaffController {
       @RequestParam(defaultValue = "") String scope, @RequestParam(defaultValue = "0") int page,
       @RequestParam(defaultValue = "arrival") String sort,
       Authentication actor, Model model) {
-    boolean staffList = "/staff".equals(operationsBase());
     boolean pendingScope = List.of("active-pending", "pending-confirmation", "pending-deposit").contains(scope);
-    String selectedScope = pendingScope || (staffList && List.of("all", "upcoming", "attention", "late", "backlog", "arrived").contains(scope)) ? scope : "";
+    String selectedScope = pendingScope || List.of("all", "upcoming", "attention", "late", "backlog", "arrived").contains(scope) ? scope : "";
     String selectedStatus = StaffWorkspaceService.STATUSES.contains(status) ? status : "";
     var now = LocalDateTime.now(schedule.getClock());
     var today = now.toLocalDate();
-    boolean defaultStaffList = staffList && date == null && selectedScope.isEmpty() && selectedStatus.isEmpty()
+    boolean defaultStaffList = date == null && selectedScope.isEmpty() && selectedStatus.isEmpty()
         && q.isBlank() && request.getParameter("date") == null;
     LocalDate selectedDate = defaultStaffList ? today : date;
-    if (staffList && selectedScope.isEmpty() && selectedDate == null) selectedScope = "all";
-    boolean byTable = staffList && "table".equals(sort);
-    var results = workspace.searchQuick(selectedDate, selectedStatus, q, page, selectedScope, staffList, byTable, now);
+    if (selectedScope.isEmpty() && selectedDate == null) selectedScope = "all";
+    boolean byTable = "table".equals(sort);
+    var results = workspace.searchQuick(selectedDate, selectedStatus, q, page, selectedScope, byTable, now);
     boolean shiftOpen = shifts.current(actor.getName()) != null;
     var pendingReviews = changes.pendingReviews();
-    if (staffList) {
-      model.addAttribute("reservationRows", workspace.reservationRows(results.getContent(), shiftOpen, now));
-      model.addAttribute("reviewByBooking", pendingReviews.stream().collect(Collectors.toMap(
-          item -> item.request().getReservation().getId(), item -> item.request().getId(), (first, next) -> first)));
-      String quick = selectedScope;
-      if (quick.isEmpty() || "all".equals(quick)) {
-        quick = "";
-        if (selectedStatus.isEmpty()) quick = selectedDate == null ? "all" : today.equals(selectedDate) ? "today" : "";
-      }
-      model.addAttribute("quick", quick);
-      model.addAttribute("today", today);
-    } else {
-      model.addAttribute("bookingActions", results.getContent().stream().collect(Collectors.toMap(
-          Reservation::getId, booking -> workspace.actions(booking, shiftOpen))));
+    model.addAttribute("reservationRows", workspace.reservationRows(results.getContent(), shiftOpen, now));
+    model.addAttribute("reviewByBooking", pendingReviews.stream().collect(Collectors.toMap(
+        item -> item.request().getReservation().getId(), item -> item.request().getId(), (first, next) -> first)));
+    String quick = selectedScope;
+    if (quick.isEmpty() || "all".equals(quick)) {
+      quick = "";
+      if (selectedStatus.isEmpty()) quick = selectedDate == null ? "all" : today.equals(selectedDate) ? "today" : "";
     }
+    model.addAttribute("quick", quick);
+    model.addAttribute("today", today);
     var labels = new LinkedHashMap<String, String>();
     StaffWorkspaceService.STATUSES.forEach(value -> labels.put(value, Reservation.labelFor(value)));
     model.addAttribute("results", results);
     model.addAttribute("date", selectedDate);
     model.addAttribute("status", selectedStatus);
     model.addAttribute("scope", selectedScope);
-    model.addAttribute("reservationSort", staffList ? (byTable ? "table" : "arrival") : null);
+    model.addAttribute("reservationSort", byTable ? "table" : "arrival");
     model.addAttribute("q", q);
     model.addAttribute("statuses", labels);
     model.addAttribute("changeRequests", pendingReviews);
@@ -397,16 +391,11 @@ public class StaffController {
     LocalTime selectedTime = time != null && slots.contains(time) ? time : null;
     int selectedGuests = Math.clamp(guests, 1, TableKind.MAX_CAPACITY);
     boolean shiftOpen = shifts.current(actor.getName()) != null;
-    boolean adminBoard = "/admin".equals(operationsBase());
     var board = workspace.board(selectedDate, selectedTime, selectedGuests, shiftOpen);
     var kinds = board.stream().map(item -> item.table().getKind()).distinct().toList();
-    if (adminBoard) {
-      board = board.stream().filter(item -> item.table().getCapacity() >= selectedGuests).toList();
-      var counts = board.stream().collect(Collectors.groupingBy(
-          StaffWorkspaceService.TableView::getSummaryCategory, Collectors.counting()));
-      counts.put("WAITING", board.stream().filter(StaffWorkspaceService.TableView::hasWaitingBooking).count());
-      model.addAttribute("boardCounts", counts);
-    }
+    var counts = board.stream().collect(Collectors.groupingBy(item -> item.state().name(), Collectors.counting()));
+    counts.put("WAITING", board.stream().filter(StaffWorkspaceService.TableView::hasWaitingBooking).count());
+    model.addAttribute("boardCounts", counts);
     var groups = board.stream().collect(Collectors.groupingBy(
         item -> item.table().getKind(), LinkedHashMap::new, Collectors.toList()));
     model.addAttribute("shiftOpen", shiftOpen);
@@ -443,7 +432,6 @@ public class StaffController {
   public String orders(Model model) {
     var serving = orders.servingTables();
     model.addAttribute("serving", serving);
-    if ("/admin".equals(operationsBase())) return "staff/orders";
 
     model.addAttribute("staffPos", true);
     model.addAttribute("orderingCount", serving.stream().filter(table -> DiningOrder.DRAFT.equals(table.getStatus())).count());
@@ -455,20 +443,18 @@ public class StaffController {
   public String order(@PathVariable Long id, Model model) {
     var view = requireBooking(id);
     model.addAttribute("view", view);
-    boolean pos = "/staff".equals(operationsBase());
     boolean editable = Reservation.SEATED.equals(view.booking().getStatus())
         && (view.order() == null || DiningOrder.DRAFT.equals(view.order().getStatus()));
-    var availableDishes = !pos || editable ? dishes.findByAvailableTrueOrderByCategoryNameAscNameAsc() : List.<Dish>of();
+    var availableDishes = editable ? dishes.findByAvailableTrueOrderByCategoryNameAscNameAsc() : List.<Dish>of();
     model.addAttribute("dishes", availableDishes);
     var checkout = paymentIntents.invoiceCheckout(id);
-    var status = pos ? paymentIntents.posInvoiceStatus(view, checkout) : paymentIntents.invoiceStatus(checkout);
+    var status = paymentIntents.posInvoiceStatus(view, checkout);
     model.addAttribute("invoiceCheckout", checkout);
     model.addAttribute("invoicePaymentStatus", status);
     model.addAttribute("sepayReviews", paymentVerification.reviews(id, PaymentIntent.INVOICE));
-    model.addAttribute("demoEnabled", sepay.demoAllowed());
-    model.addAttribute("qrIssuing", pos ? paymentIntents.liveInvoiceQr() : paymentIntents.usesQr());
+    model.addAttribute("demoEnabled", "/admin".equals(operationsBase()) && sepay.demoAllowed());
+    model.addAttribute("qrIssuing", paymentIntents.liveInvoiceQr());
     model.addAttribute("qrPayments", paymentIntents.usesQr() || !status.cashBlockReason().isEmpty());
-    if (!pos) return "staff/order";
 
     model.addAttribute("staffPos", true);
     model.addAttribute("dishCategories", availableDishes.stream().map(Dish::getCategoryName).distinct().toList());
@@ -478,7 +464,6 @@ public class StaffController {
   @GetMapping("/orders/{id}/receipt")
   public String receipt(@PathVariable Long id, @RequestParam(defaultValue = "false") boolean print,
       HttpServletResponse response, Model model) {
-    if (!"/staff".equals(operationsBase())) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
     var view = requireBooking(id);
     if (view.order() == null || !List.of(DiningOrder.FINALIZED, DiningOrder.PAID).contains(view.order().getStatus())) {
       throw new ResponseStatusException(HttpStatus.CONFLICT, "Chỉ in hóa đơn đã chốt.");
@@ -529,13 +514,12 @@ public class StaffController {
   public String voucher(@PathVariable Long id,@RequestParam(defaultValue="") String code,
       @RequestParam String operation,RedirectAttributes redirect) {
     return action(redirect, ORDERS + "/" + id, "Đã cập nhật voucher.",
-        () -> orders.voucher(id, code, operation, "/staff".equals(operationsBase())));
+        () -> orders.voucher(id, code, operation, true));
   }
 
   @PostMapping("/orders/{id}/finalize")
   public String finalizeOrder(@PathVariable Long id, RedirectAttributes redirect) {
-    boolean pos = "/staff".equals(operationsBase());
-    return action(redirect, ORDERS + "/" + id, "Đã chốt hóa đơn.", () -> orders.finalizeOrder(id, pos));
+    return action(redirect, ORDERS + "/" + id, "Đã chốt hóa đơn.", () -> orders.finalizeOrder(id, true));
   }
 
   @PostMapping("/orders/{id}/pay")
@@ -544,13 +528,15 @@ public class StaffController {
       @RequestParam(required = false) BigDecimal tendered,
       @RequestParam(required = false) BigDecimal expectedBalance,
       @RequestParam(defaultValue = "false") boolean received, Authentication actor, RedirectAttributes redirect) {
-    boolean pos = "/staff".equals(operationsBase());
+    boolean manualAdminTransfer = "/admin".equals(operationsBase()) && "TRANSFER".equals(method)
+        && (paymentCode == null || paymentCode.isBlank());
     if ("TRANSFER".equals(method) && paymentCode != null && !paymentCode.isBlank()) {
       return action(redirect, ORDERS + "/" + id, "Đã xác nhận thanh toán chuyển khoản.",
-          () -> orders.collectVerifiedTransfer(id, paymentCode, pos, actor.getName()));
+          () -> orders.collectVerifiedTransfer(id, paymentCode,
+              !("/admin".equals(operationsBase()) && sepay.demoAllowed()), actor.getName()));
     }
     return action(redirect, ORDERS + "/" + id, "Đã xác nhận thanh toán.",
-        () -> orders.collect(id, method, reference, received, tendered, expectedBalance, pos, actor.getName()));
+        () -> orders.collect(id, method, reference, received, tendered, expectedBalance, !manualAdminTransfer, actor.getName()));
   }
 
   @PostMapping("/orders/{id}/payment-intent")
@@ -578,7 +564,6 @@ public class StaffController {
   @ResponseBody
   public PaymentIntentService.InvoicePaymentStatus invoicePaymentStatus(@PathVariable Long id) {
     var checkout = paymentIntents.invoiceCheckout(id);
-    if ("/admin".equals(operationsBase())) return paymentIntents.invoiceStatus(checkout);
     var view = orders.view(id);
     return view == null ? paymentIntents.invoiceStatus(checkout) : paymentIntents.posInvoiceStatus(view, checkout);
   }
@@ -606,7 +591,22 @@ public class StaffController {
     return "staff/shift";
   }
 
-  @PostMapping("/shift/open")
+  @PostMapping(value = "/shift/open", params = "walkInTable")
+  public String openShiftForWalkIn(@RequestParam Long walkInTable, @RequestParam(required = false) BigDecimal openingCash,
+      @RequestParam(defaultValue = "2") int guests, @RequestParam(defaultValue = "false") boolean popup,
+      Authentication actor, Model model) {
+    if (!tables.existsById(walkInTable)) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+    try {
+      if (shifts.current(actor.getName()) == null) shifts.open(actor.getName(), openingCash);
+    } catch (IllegalArgumentException | IllegalStateException exception) {
+      model.addAttribute("shiftError", exception.getMessage());
+    } catch (TransientDataAccessException exception) {
+      model.addAttribute("shiftError", "Ca làm đang được cập nhật. Vui lòng thử lại.");
+    }
+    return bookingStart(walkInTable, null, null, guests, true, popup, actor, model);
+  }
+
+  @PostMapping(value = "/shift/open", params = "!walkInTable")
   public String openShift(@RequestParam BigDecimal openingCash, Authentication actor, RedirectAttributes redirect) {
     return action(redirect, SHIFT, "Đã mở ca làm việc.", () -> shifts.open(actor.getName(), openingCash));
   }

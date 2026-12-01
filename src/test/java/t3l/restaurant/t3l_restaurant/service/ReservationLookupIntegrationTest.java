@@ -34,7 +34,6 @@ class ReservationLookupIntegrationTest {
   @Autowired ReservationChangeRequestRepository requests;
   @Autowired RestaurantTableRepository tables;
   @Autowired ReservationSchedule schedule;
-  @Autowired ReservationConfirmationAccess confirmationAccess;
   @Autowired TransactionTemplate transaction;
   @Autowired MockMvc mvc;
   private final Queue<Long> ids = new ConcurrentLinkedQueue<>();
@@ -85,31 +84,22 @@ class ReservationLookupIntegrationTest {
     assertTrue(match.find()); return match.group(1);
   }
   private void verify(MockHttpSession session, String code) throws Exception {
-    confirmationAccess.grant(session, code);
     mvc.perform(post("/reservations/lookup").session(session).param("_csrf", csrf(session))
-            .param("phone", "+84 901 234 567"))
-        .andExpect(status().isOk()).andExpect(content().string(containsString("code=" + code)));
+            .param("code", code.toLowerCase(Locale.ROOT)).param("phone", "+84 901 234 567"))
+        .andExpect(redirectedUrl("/reservations/lookup?code=" + code));
   }
-  @Test void lookupByPhoneShowsAllMatchesAndKeepsDetailsSessionScoped() throws Exception {
+  @Test void lookupRequiresCodeAndPhoneAndKeepsDetailSessionScoped() throws Exception {
     var booking = book(LocalTime.of(18, 0)); var session = new MockHttpSession();
-    var other = book(LocalTime.of(20, 0), "+84 901 234 567");
     mvc.perform(get("/reservations/lookup").param("code", booking.getCode()).session(session))
-        .andExpect(status().isOk()).andExpect(model().attributeDoesNotExist("reservation"))
-        .andExpect(content().string(org.hamcrest.Matchers.not(containsString("name=\"code\""))));
+        .andExpect(status().isOk()).andExpect(model().attributeDoesNotExist("reservation"));
     mvc.perform(post("/reservations/lookup").session(session).param("_csrf", csrf(session))
-            .param("phone", "0900000000"))
-        .andExpect(status().isOk()).andExpect(model().attributeDoesNotExist("lookupResults"))
+            .param("code", booking.getCode()).param("phone", "0900000000"))
+        .andExpect(status().isOk()).andExpect(model().attributeDoesNotExist("reservation"))
         .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString(booking.getGuestName()))));
     mvc.perform(post("/reservations/lookup").session(session).param("_csrf", csrf(session))
-            .param("phone", "invalid"))
-        .andExpect(status().isOk()).andExpect(model().attributeHasFieldErrors("lookupForm", "phone"));
-    mvc.perform(post("/reservations/lookup").session(session).param("_csrf", csrf(session))
-            .param("phone", "0901 234 567"))
-        .andExpect(status().isOk()).andExpect(model().attribute("lookupResults", org.hamcrest.Matchers.hasSize(2)))
-        .andExpect(content().string(containsString("Kết quả tra cứu")))
-        .andExpect(content().string(org.hamcrest.Matchers.not(containsString(booking.getGuestName()))))
-        .andExpect(content().string(org.hamcrest.Matchers.not(containsString(booking.getCode()))))
-        .andExpect(content().string(org.hamcrest.Matchers.not(containsString(other.getCode()))));
+            .param("phone", booking.getGuestPhone()))
+        .andExpect(status().isOk()).andExpect(model().attributeHasFieldErrors("lookupForm", "code"));
+    var other = book(LocalTime.of(20, 0));
     verify(session, booking.getCode());
     mvc.perform(get("/reservations/lookup").param("code", other.getCode()).session(session))
         .andExpect(model().attributeDoesNotExist("reservation"));

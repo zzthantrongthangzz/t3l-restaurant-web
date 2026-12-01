@@ -17,7 +17,7 @@
           <div class="staff-actions">
             <a th:if="${order != null or actions.complete}" class="staff-button is-outline"
                th:href="@{${opsBase + '/orders/{id}'}(id=${booking.id})}">Đơn &amp; hóa đơn</a>
-            <a th:if="${canAddMenuItems}" class="staff-button" th:href="@{/menu(booking=${booking.code})}"
+            <a th:if="${canAddMenuItems and booking.openBooking}" class="staff-button" th:href="@{/menu(booking=${booking.code})}"
                th:text="${order != null and order.hasItems() ? 'Gọi thêm món' : 'Đặt kèm món'}"></a>
           </div>
         </header>

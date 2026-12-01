@@ -289,7 +289,7 @@ public class StaffWorkspaceService {
 
   @Transactional(readOnly = true)
   public Page<Reservation> searchQuick(LocalDate date, String status, String query, int page,
-      String scope, boolean staffList, boolean byTable, LocalDateTime now) {
+      String scope, boolean byTable, LocalDateTime now) {
     String value = query == null ? "" : query.strip();
     String like = like(value.toLowerCase(Locale.ROOT));
     String codeLike = like(value.toUpperCase(Locale.ROOT));
@@ -297,15 +297,15 @@ public class StaffWorkspaceService {
     String phoneLike = like(phoneValue);
     boolean pendingQueue = List.of("active-pending", "pending-confirmation", "pending-deposit").contains(scope);
     boolean nearestFirst = date != null || "upcoming".equals(scope)
-        || (staffList && (pendingQueue || PENDING.equals(status)));
-    var noShowCutoff = staffList && "attention".equals(scope) ? now.minusMinutes(schedule.getNoShowMinutes()) : null;
+        || pendingQueue || PENDING.equals(status);
+    var noShowCutoff = "attention".equals(scope) ? now.minusMinutes(schedule.getNoShowMinutes()) : null;
     Specification<Reservation> spec = (root, criteriaQuery, cb) -> {
       List<Predicate> conditions = new ArrayList<>();
       if (date != null) conditions.add(cb.equal(root.get("reservationDate"), date));
       if (STATUSES.contains(status)) conditions.add(cb.equal(root.get("status"), status));
       if (pendingQueue) {
         conditions.add(pendingScope(root, cb, now, scope));
-      } else if (staffList) {
+      } else {
         var awaiting = root.get("status").in(SCHEDULED);
         var expired = expiredDeposit(root, cb, now);
         if ("upcoming".equals(scope)) {
@@ -344,14 +344,13 @@ public class StaffWorkspaceService {
         }
         conditions.add(cb.or(matches.toArray(Predicate[]::new)));
       }
-      if (staffList && criteriaQuery.getResultType() == Reservation.class) {
+      if (criteriaQuery.getResultType() == Reservation.class) {
         orderStaffReservations(root, criteriaQuery, cb, byTable, nearestFirst);
       }
       return cb.and(conditions.toArray(Predicate[]::new));
     };
-    var sort = staffList ? Sort.unsorted() : (nearestFirst ? ARRIVAL_ORDER : ARRIVAL_ORDER.descending());
     return reservations.findAll(spec, PageRequest.of(Math.clamp(page, 0, Integer.MAX_VALUE / RESERVATIONS_PAGE_SIZE),
-        RESERVATIONS_PAGE_SIZE, sort));
+        RESERVATIONS_PAGE_SIZE));
   }
 
   private void orderStaffReservations(Root<Reservation> root, CriteriaQuery<?> query, CriteriaBuilder cb,

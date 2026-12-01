@@ -12,12 +12,11 @@ window.t3lPage.register(({ signal, state }) => {
   const searchTable = board.querySelector('[data-filter-table]');
   const searchGuest = board.querySelector('[data-filter-guest]');
   const kindFilter = board.querySelector('[data-filter-kind]');
-  const adminBoard = board.classList.contains('admin-table-board');
   const total = board.querySelector('[data-board-total]');
   const context = board.querySelector('[data-board-context]');
   let cards = [...grid.querySelectorAll('.table-board-card')];
   let selectedButton;
-  const requestedState = adminBoard ? '' : new URL(location.href).searchParams.get('state');
+  const requestedState = new URL(location.href).searchParams.get('state');
   let statusFilter = state.board?.status
     ?? statusFilters.find(button => button.dataset.boardState === requestedState)?.dataset.boardState ?? '';
   let pendingRead;
@@ -50,7 +49,7 @@ window.t3lPage.register(({ signal, state }) => {
     const guestQuery = normalize(searchGuest.value);
     let visibleCount = 0;
     for (const card of cards) {
-      const state = card.dataset.summaryState || card.dataset.state;
+      const state = card.dataset.state;
       const hasWaiting = card.dataset.hasWaiting === 'true';
       const matches = (!kindFilter.value || card.dataset.kind === kindFilter.value)
         && normalize(card.dataset.search).includes(tableQuery) && matchesGuest(card, guestQuery);
@@ -65,7 +64,7 @@ window.t3lPage.register(({ signal, state }) => {
       const selected = status === statusFilter;
       button.setAttribute('aria-pressed', String(selected));
       button.querySelector('[data-count]').textContent = counts[status];
-      if (!adminBoard && ['INACTIVE', 'TOO_SMALL'].includes(status)) {
+      if (['INACTIVE', 'TOO_SMALL'].includes(status)) {
         button.hidden = !selected && counts[status] === 0;
       }
     });
@@ -216,6 +215,9 @@ window.t3lPage.register(({ signal, state }) => {
       if (bookingStep && (response.ok || response.status === 422)) {
         const form = page.querySelector('[data-booking-flow]');
         if (form) {
+          if (body.has('walkInTable') && !form.querySelector('[name="walkInTable"]')) {
+            board.querySelector('[data-board-open-shift]').hidden = true;
+          }
           if (dialog.open) showBookingFlow(form);
           return;
         }
@@ -231,6 +233,7 @@ window.t3lPage.register(({ signal, state }) => {
       if (dialog.open) dialog.close();
       grid.replaceChildren(...nextGrid.children);
       cards = [...grid.querySelectorAll('.table-board-card')];
+      board.querySelector('[data-board-open-shift]').hidden = page.querySelector('[data-board-open-shift]').hidden;
       context.textContent = page.querySelector('[data-board-context]').textContent;
       filters.elements.time.options[0].textContent = nextFilters.elements.time.options[0].textContent;
       for (const name of scheduleFields) {

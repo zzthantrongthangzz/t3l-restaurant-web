@@ -1,15 +1,15 @@
 <!doctype html>
 <html lang="vi" xmlns:th="http://www.thymeleaf.org">
-  <head th:replace="~{staff/fragments/shell :: head('Gọi món và thanh toán')}"></head>
-  <body class="staff-page">
-    <header th:replace="~{staff/fragments/shell :: header('orders')}"></header>
+  <head th:replace="~{${opsBase == '/admin' ? 'admin/fragments/shell' : 'staff/fragments/shell'} :: head('Gọi món và thanh toán')}"></head>
+  <body class="staff-page" th:classappend="${opsBase == '/admin' ? 'admin-page' : ''}">
+    <header th:replace="~{${opsBase == '/admin' ? 'admin/fragments/shell' : 'staff/fragments/shell'} :: header('orders')}"></header>
     <main id="main" class="staff-main staff-pos" data-navigation data-pos>
       <div class="staff-page-heading pos-heading">
         <div>
           <h1>Gọi món &amp; thanh toán</h1>
           <p>Quản lý các bàn đang phục vụ tại nhà hàng.</p>
         </div>
-        <a class="staff-button is-outline pos-icon-link" th:href="@{/staff/tables}">
+        <a class="staff-button is-outline pos-icon-link" th:href="@{${opsBase + '/tables'}}">
           <svg th:replace="~{staff/fragments/shell :: icon('tables')}"></svg>
           Sơ đồ bàn
         </a>
@@ -72,7 +72,7 @@
             <span>Tạm tính</span>
             <strong th:text="${#numbers.formatInteger(item.total, 1, 'POINT') + ' đ'}"></strong>
           </div>
-          <a class="staff-button" th:href="@{/staff/orders/{id}(id=${booking.id})}">Quản lý đơn món</a>
+          <a class="staff-button" th:href="@{${opsBase + '/orders/{id}'}(id=${booking.id})}">Quản lý đơn món</a>
         </article>
       </div>
     </main>

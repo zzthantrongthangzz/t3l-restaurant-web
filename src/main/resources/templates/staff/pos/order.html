@@ -1,15 +1,15 @@
 <!doctype html>
 <html lang="vi" xmlns:th="http://www.thymeleaf.org">
-  <head th:replace="~{staff/fragments/shell :: head('Gọi món &amp; thanh toán')}"></head>
-  <body class="staff-page">
-    <header th:replace="~{staff/fragments/shell :: header('orders')}"></header>
+  <head th:replace="~{${opsBase == '/admin' ? 'admin/fragments/shell' : 'staff/fragments/shell'} :: head('Gọi món &amp; thanh toán')}"></head>
+  <body class="staff-page" th:classappend="${opsBase == '/admin' ? 'admin-page' : ''}">
+    <header th:replace="~{${opsBase == '/admin' ? 'admin/fragments/shell' : 'staff/fragments/shell'} :: header('orders')}"></header>
     <main id="main" class="staff-main staff-pos pos-detail" data-navigation data-pos
         th:with="booking=${view.booking},order=${view.order},payment=${view.payment},
                  seated=${booking.status == 'SEATED'},editable=${seated and (order == null or order.status == 'DRAFT')},
                  hasItems=${order != null and order.hasItems()},canCheckout=${editable and hasItems},
                  awaiting=${order != null and order.status == 'FINALIZED'},paid=${payment != null},
                  payable=${view.balance.signum() > 0}">
-      <a class="staff-link staff-back pos-back" th:href="@{/staff/orders}">
+      <a class="staff-link staff-back pos-back" th:href="@{${opsBase + '/orders'}}">
         <svg th:replace="~{staff/fragments/shell :: icon('arrow')}"></svg>
         Danh sách bàn đang phục vụ
       </a>
@@ -18,7 +18,7 @@
           <h1 th:text="${(awaiting ? 'Thanh toán ' : paid ? 'Hóa đơn ' : '')
                         + (booking.table == null ? booking.code : booking.table.code)}"></h1>
           <p>
-            <a class="staff-link" th:href="@{/staff/reservations/{id}(id=${booking.id})}" th:text="${booking.guestName}"></a>
+            <a class="staff-link" th:href="@{${opsBase + '/reservations/{id}'}(id=${booking.id})}" th:text="${booking.guestName}"></a>
             <span th:text="${' · ' + booking.guestCount + ' khách'}"></span>
             <span th:if="${order != null}" th:text="${' · ' + order.invoiceNumber}"></span>
           </p>
@@ -59,7 +59,7 @@
                 <h3 th:text="${dish.name}"></h3>
                 <div class="pos-dish-bottom">
                   <strong th:text="${#numbers.formatInteger(dish.price, 1, 'POINT') + ' đ'}"></strong>
-                  <form th:if="${editable}" method="post" data-partial-submit th:action="@{/staff/orders/{id}/items(id=${booking.id})}">
+                  <form th:if="${editable}" method="post" data-partial-submit th:action="@{${opsBase + '/orders/{id}/items'}(id=${booking.id})}">
                     <input type="hidden" name="dishId" th:value="${dish.id}" />
                     <input type="hidden" name="expectedUnitPrice" th:value="${dish.price}" />
                     <input type="hidden" name="quantity" value="1" />
@@ -97,7 +97,7 @@
                 <p th:if="${item.note != null}" th:text="${'Ghi chú: ' + item.note}"></p>
                 <div class="pos-line-bottom">
                   <form class="pos-line-controls" th:if="${editable and !item.cancelled}" method="post" data-partial-submit
-                      th:action="@{/staff/orders/{id}/items/{itemId}(id=${booking.id},itemId=${item.id})}">
+                      th:action="@{${opsBase + '/orders/{id}/items/{itemId}'}(id=${booking.id},itemId=${item.id})}">
                     <div class="pos-stepper" role="group" th:attr="aria-label=${'Số lượng ' + item.dishName}">
                       <button class="staff-button is-outline pos-square" type="submit" name="delta" value="-1"
                           th:disabled="${item.quantity <= 1}" th:id="${'pos-minus-' + item.id}"
@@ -122,7 +122,7 @@
                 <details class="pos-note" th:if="${editable and !item.cancelled}">
                   <summary th:text="${item.note == null ? 'Thêm ghi chú' : 'Sửa ghi chú'}"></summary>
                   <form class="pos-voucher-entry" method="post" data-partial-submit
-                      th:action="@{/staff/orders/{id}/items/{itemId}/note(id=${booking.id},itemId=${item.id})}">
+                      th:action="@{${opsBase + '/orders/{id}/items/{itemId}/note'}(id=${booking.id},itemId=${item.id})}">
                     <label class="staff-field">
                       <span class="staff-visually-hidden" th:text="${'Ghi chú cho ' + item.dishName}"></span>
                       <input name="note" maxlength="120" th:value="${item.note}" placeholder="Ghi chú món" />
@@ -134,7 +134,7 @@
             </ul>
 
             <div class="pos-voucher" th:if="${order != null and seated and (editable or awaiting)}">
-              <form method="post" data-partial-submit th:action="@{/staff/orders/{id}/voucher(id=${booking.id})}"
+              <form method="post" data-partial-submit th:action="@{${opsBase + '/orders/{id}/voucher'}(id=${booking.id})}"
                   th:with="warning=${awaiting and invoiceCheckout != null
                     ? 'Nếu số tiền thay đổi, mã QR trên hóa đơn cũ sẽ bị đóng. Hãy thông báo khách và in lại hóa đơn.' : null}">
                 <label class="staff-field" for="pos-voucher-code">Mã voucher</label>
@@ -154,7 +154,7 @@
             </div>
 
             <form id="checkout" class="pos-end-service" th:if="${editable and !hasItems}"
-                th:action="@{/staff/reservations/{id}/status(id=${booking.id})}" method="post" data-partial-submit>
+                th:action="@{${opsBase + '/reservations/{id}/status'}(id=${booking.id})}" method="post" data-partial-submit>
               <input type="hidden" name="from" value="table" />
               <button class="staff-button is-outline" name="status" value="COMPLETED" type="submit"
                   data-confirm="Bàn chưa có món cần thanh toán. Kết thúc phục vụ?">Kết thúc bàn không phát sinh món</button>
@@ -178,7 +178,7 @@
               <dt th:text="${paid ? 'Tổng đã thanh toán' : 'Còn phải thanh toán'}"></dt>
               <dd th:text="${#numbers.formatInteger(paid ? view.total : view.balance, 1, 'POINT') + ' đ'}"></dd>
             </dl>
-            <form id="checkout" th:if="${canCheckout}" th:action="@{/staff/orders/{id}/finalize(id=${booking.id})}" method="post" data-partial-submit>
+            <form id="checkout" th:if="${canCheckout}" th:action="@{${opsBase + '/orders/{id}/finalize'}(id=${booking.id})}" method="post" data-partial-submit>
               <button id="pos-finalize" class="staff-button pos-icon-link" type="submit"
                   data-confirm="Chốt hóa đơn cho các món đã phục vụ? Hãy hủy món chưa phục vụ trước khi chốt.">
                 <svg th:replace="~{staff/fragments/shell :: icon('receipt')}"></svg>
@@ -196,12 +196,12 @@
             <button class="staff-button" type="button" th:if="${editable and !hasItems}" disabled>Chốt hóa đơn</button>
             <th:block th:if="${awaiting or paid}">
               <a id="pos-print" class="staff-button pos-icon-link" target="_blank" rel="noopener"
-                  th:href="@{/staff/orders/{id}/receipt(id=${booking.id},print=true)}">
+                  th:href="@{${opsBase + '/orders/{id}/receipt'}(id=${booking.id},print=true)}">
                 <svg th:replace="~{staff/fragments/shell :: icon('receipt')}"></svg>
                 <span th:text="${paid ? 'In biên nhận thanh toán' : 'In hóa đơn tính tiền'}"></span>
               </a>
               <a class="staff-button is-outline" target="_blank" rel="noopener"
-                  th:href="@{/staff/orders/{id}/receipt(id=${booking.id})}">Xem trước bản in</a>
+                  th:href="@{${opsBase + '/orders/{id}/receipt'}(id=${booking.id})}">Xem trước bản in</a>
               <small th:if="${awaiting and invoicePaymentStatus.status == 'WAITING'}"
                   class="staff-muted">Khách có thể quét QR trên hóa đơn giấy để thanh toán tại bàn.</small>
             </th:block>

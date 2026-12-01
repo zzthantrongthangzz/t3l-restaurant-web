@@ -15,7 +15,7 @@
           <p class="staff-muted" role="status" data-invoice-cash-reason th:hidden="${invoicePaymentStatus.cashBlockReason.isEmpty()}"
              th:text="${invoicePaymentStatus.cashBlockReason}"></p>
         </form>
-        <form th:unless="${qrPayments}" class="staff-form staff-payment-option"
+        <form th:fragment="manualTransfer" th:unless="${qrPayments}" class="staff-form staff-payment-option"
               th:action="@{${opsBase + '/orders/{id}/pay'}(id=${booking.id})}" method="post"
               th:attr="data-partial-submit=${staffPos == true ? '' : null}">
           <input type="hidden" name="method" value="TRANSFER" />

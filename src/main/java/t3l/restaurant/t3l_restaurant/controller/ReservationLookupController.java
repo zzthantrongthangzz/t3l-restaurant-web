@@ -2,8 +2,6 @@ package t3l.restaurant.t3l_restaurant.controller;
 
 import jakarta.servlet.http.*;
 import jakarta.validation.Valid;
-import java.time.LocalDate;
-import java.time.LocalTime;
 import org.springframework.dao.TransientDataAccessException;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
@@ -25,7 +23,6 @@ public class ReservationLookupController {
   private final ReservationManagementService management;
   private final ReservationService bookings;
   private final ReservationLookupAccess access;
-  private final ReservationConfirmationAccess confirmationAccess;
   private final SmsOtpRateLimiter limiter;
   private final ReservationChangePolicy policy;
   private final ReservationSchedule schedule;
@@ -37,14 +34,13 @@ public class ReservationLookupController {
   private final TrackingService tracking;
 
   public ReservationLookupController(ReservationManagementService management, ReservationService bookings,
-      ReservationLookupAccess access, ReservationConfirmationAccess confirmationAccess, SmsOtpRateLimiter limiter,
+      ReservationLookupAccess access, SmsOtpRateLimiter limiter,
       ReservationChangePolicy policy, ReservationSchedule schedule, RestaurantTableRepository tables,
       CustomerAccountService customers, PaymentIntentService paymentIntents, SepayProperties sepay,
       DiningOrderRepository diningOrders, TrackingService tracking) {
     this.management = management;
     this.bookings = bookings;
     this.access = access;
-    this.confirmationAccess = confirmationAccess;
     this.limiter = limiter;
     this.policy = policy;
     this.schedule = schedule;
@@ -66,7 +62,9 @@ public class ReservationLookupController {
   @GetMapping
   public String lookup(@RequestParam(required = false) String code, HttpServletRequest request,
       Authentication authentication, Model model) {
-    model.addAttribute("lookupForm", new ReservationLookupForm());
+    var form = new ReservationLookupForm();
+    form.setCode(code);
+    model.addAttribute("lookupForm", form);
     var customer = customers.signedInCustomer(authentication);
     Reservation booking = visibleBooking(code, request, customer);
     if (booking != null) {
@@ -82,7 +80,8 @@ public class ReservationLookupController {
 
   @PostMapping
   public String search(@Valid @ModelAttribute("lookupForm") ReservationLookupForm form,
-      BindingResult errors, HttpServletRequest request, Authentication authentication, Model model) {
+      BindingResult errors, HttpServletRequest request, Authentication authentication, Model model,
+      RedirectAttributes redirect) {
     if (errors.hasErrors()) return "web/reservation-lookup";
 
     try {
@@ -91,29 +90,15 @@ public class ReservationLookupController {
       model.addAttribute("lookupError", "Bạn đã tra cứu nhiều lần. Vui lòng thử lại sau.");
       return "web/reservation-lookup";
     }
-    var customer = customers.signedInCustomer(authentication);
-    var session = request.getSession(false);
-    var results = management.lookupByPhone(form, customer).stream()
-        .map(booking -> lookupResult(booking, customer, session)).toList();
-    if (results.isEmpty()) {
-      model.addAttribute("lookupError", "Không tìm thấy lượt đặt phù hợp với số điện thoại đã nhập.");
-    } else {
-      model.addAttribute("lookupResults", results);
+    var booking = management.lookupByCodeAndPhone(form, customers.signedInCustomer(authentication));
+    if (booking == null) {
+      model.addAttribute("lookupError", "Không tìm thấy lượt đặt khớp với mã đặt bàn và số điện thoại.");
+      return "web/reservation-lookup";
     }
-    return "web/reservation-lookup";
+    if (booking.getCustomerId() == null) access.grant(request.getSession(), booking.getCode());
+    redirect.addAttribute("code", booking.getCode());
+    return "redirect:/reservations/lookup";
   }
-
-  private LookupResult lookupResult(Reservation booking, UserAccount customer, HttpSession session) {
-    String code = booking.getCode();
-    boolean guestBooking = booking.getCustomerId() == null;
-    if (guestBooking && confirmationAccess.canView(session, code)) access.grant(session, code);
-    boolean canViewDetails = bookings.owns(booking, customer) || (guestBooking && access.canView(session, code));
-    return new LookupResult(booking.getReservationDate(), booking.getReservationTime(), booking.getGuestCount(),
-        booking.getStatus(), booking.getStatusLabel(), canViewDetails ? code : null);
-  }
-
-  public record LookupResult(LocalDate date, LocalTime time, int guests, String status, String statusLabel,
-                             String detailCode) {}
 
   @PostMapping("/{code}/change")
   public String change(@PathVariable String code, @Valid @ModelAttribute("changeForm") ReservationUpdateForm form,
@@ -182,7 +167,7 @@ public class ReservationLookupController {
   }
 
   private String requireVerification(RedirectAttributes redirect) {
-    redirect.addFlashAttribute("lookupError", "Phiên tra cứu đã hết hạn. Vui lòng nhập lại số điện thoại đã đặt bàn.");
+    redirect.addFlashAttribute("lookupError", "Phiên tra cứu đã hết hạn. Vui lòng nhập lại mã đặt bàn và số điện thoại.");
     return "redirect:/reservations/lookup";
   }
 
