@@ -1130,6 +1130,34 @@ class StaffOperationsIntegrationTest {
   }
 
   @Test
+  void posOpensAnOrderWithTheFirstDishAndUsesCurrentQuantitiesForEachAdjustment() throws Exception {
+    staff(post("/staff/shift/open").param("openingCash", "0")).andExpect(flash().attributeExists("notice"));
+    long booking = walkIn("Khách POS", tableOne);
+    String order = "/staff/orders/" + booking;
+    staff(get("/staff/orders")).andExpect(content().string(containsString("Quản lý đơn món")));
+    staff(get(order)).andExpect(content().string(containsString("Chưa có món trong đơn")));
+    staff(post(order + "/items").param("openIfNeeded", "true").param("dishId", "-1").param("quantity", "1"))
+        .andExpect(flash().attributeExists("error"));
+    assertEquals(0L, id("select count(*) from dining_orders"));
+
+    staff(post(order + "/items").param("openIfNeeded", "true").param("dishId", dishId.toString()).param("quantity", "1"))
+        .andExpect(flash().attributeExists("notice"));
+    String line = order + "/items/" + id("select id from dining_order_items");
+    for (String delta : List.of("1", "1", "-1")) {
+      staff(post(line).param("delta", delta)).andExpect(flash().attributeExists("notice"));
+    }
+    staff(post(line).param("delta", "2")).andExpect(flash().attributeExists("error"));
+    assertEquals(2L, id("select quantity from dining_order_items"));
+    staff(get("/staff/orders")).andExpect(content().string(containsString("2 phần món")))
+        .andExpect(content().string(containsString("500.000 đ")));
+
+    staff(post(line).param("cancel", "true")).andExpect(flash().attributeExists("notice"));
+    staff(get(order)).andExpect(content().string(containsString("Đã hủy món")))
+        .andExpect(content().string(containsString("0 phần món")));
+    staff(post(order + "/finalize")).andExpect(flash().attributeExists("error"));
+  }
+
+  @Test
   void protectsPendingInvoiceAndSettlesDiscountedBillFromDepositWithRefund() throws Exception {
     vouchers.save(null, voucher("LESS100", "FIXED", "100000"));
     jdbc.update("update restaurant_tables set table_type='Phòng VIP' where id=?", tableOne);
@@ -1144,6 +1172,9 @@ class StaffOperationsIntegrationTest {
     staff(post(order + "/voucher").param("code", "LESS100").param("operation", "apply").param("discount", "250000"))
         .andExpect(flash().attributeExists("notice"));
     assertEquals(100000L, id("select voucher_discount from dining_orders"));
+    staff(get(order)).andExpect(content().string(containsString("−150.000 đ")))
+        .andExpect(content().string(containsString("500.000 đ")))
+        .andExpect(content().string(containsString("−100.000 đ")));
     staff(post(order + "/voucher").param("code", "LESS100").param("operation", "apply")).andExpect(flash().attributeExists("error"));
     staff(post(order + "/finalize")).andExpect(flash().attributeExists("notice"));
     long orderId = id("select id from dining_orders");

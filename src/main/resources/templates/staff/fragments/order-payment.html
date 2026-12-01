@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+  <body>
+    <section id="checkout" class="staff-panel staff-form-narrow" th:fragment="collect(showTotals)" th:if="${order.status == 'FINALIZED'}">
+      <h2>Xác nhận thu tiền</h2>
+      <th:block th:if="${showTotals}"><dl th:replace="~{staff/fragments/settlement :: totals(${view})}"></dl></th:block>
+      <div class="staff-payment-options" th:if="${view.balance.signum() > 0}">
+        <form class="staff-payment-option" data-invoice-cash th:action="@{${opsBase + '/orders/{id}/pay'}(id=${booking.id})}" method="post"
+            th:attr="data-partial-submit=${staffPos == true ? '' : null}">
+          <input type="hidden" name="method" value="CASH" /><input type="hidden" name="received" value="true" />
+          <fieldset th:disabled="${!invoicePaymentStatus.cashBlockReason.isEmpty()}">
+            <label class="staff-checkbox"><input type="checkbox" required /> Tôi đã nhận đủ tiền mặt.</label>
+            <button class="staff-button is-outline" type="submit">Thanh toán tiền mặt</button>
+          </fieldset>
+          <p class="staff-muted" role="status" data-invoice-cash-reason th:hidden="${invoicePaymentStatus.cashBlockReason.isEmpty()}"
+             th:text="${invoicePaymentStatus.cashBlockReason}"></p>
+        </form>
+        <form th:unless="${qrPayments}" class="staff-form staff-payment-option"
+              th:action="@{${opsBase + '/orders/{id}/pay'}(id=${booking.id})}" method="post"
+              th:attr="data-partial-submit=${staffPos == true ? '' : null}">
+          <input type="hidden" name="method" value="TRANSFER" />
+          <label class="staff-field">Mã giao dịch chuyển khoản<input name="reference" maxlength="80" required /></label>
+          <label class="staff-checkbox"><input type="checkbox" name="received" value="true" required /> Tôi đã đối chiếu và nhận đủ tiền.</label>
+          <button class="staff-button is-outline" type="submit">Xác nhận chuyển khoản</button>
+        </form>
+        <section th:if="${qrPayments}" class="staff-payment-option staff-qr-payment" data-invoice-payment
+            th:attr="data-payment-status-url=@{${opsBase + '/orders/{id}/payment-status'}(id=${booking.id})}">
+          <h3>Chuyển khoản qua QR</h3>
+          <p class="staff-payment-status" data-invoice-payment-state role="status" th:text="${invoicePaymentStatus.label}"></p>
+          <form th:if="${qrIssuing and invoiceCheckout == null}" class="staff-actions" th:action="@{${opsBase + '/orders/{id}/payment-intent'}(id=${booking.id})}" method="post"
+              th:attr="data-partial-submit=${staffPos == true ? '' : null}">
+            <button class="staff-button is-outline" type="submit">Tạo QR cho số tiền còn lại</button>
+            <button class="staff-button" type="button" disabled>Xác nhận chuyển khoản · chờ SePay xác minh</button>
+          </form>
+          <form th:if="${qrIssuing and invoiceCheckout != null}" th:hidden="${invoicePaymentStatus.status != 'EXPIRED'}"
+              class="staff-actions" data-invoice-renew
+              th:action="@{${opsBase + '/orders/{id}/payment-intent'}(id=${booking.id})}" method="post"
+              th:attr="data-partial-submit=${staffPos == true ? '' : null}">
+            <button class="staff-button is-outline" type="submit">Tạo mã QR mới</button>
+          </form>
+          <div th:if="${invoiceCheckout != null and invoicePaymentStatus.status == 'WAITING'}" class="staff-transfer-details">
+            <img th:if="${invoiceCheckout.hasQr()}" class="deposit-qr" th:src="${invoiceCheckout.qrUrl}" alt="Mã QR thanh toán hóa đơn" width="240" height="240" />
+            <div class="deposit-bank-info" th:if="${invoiceCheckout.hasQr()}">
+              <p><span>Ngân hàng</span><strong th:text="${invoiceCheckout.bankName}"></strong></p>
+              <p><span>Số tài khoản</span><strong th:text="${invoiceCheckout.bankAccount}"></strong></p>
+              <p><span>Chủ tài khoản</span><strong th:text="${invoiceCheckout.accountHolder}"></strong></p>
+              <p><span>Số tiền còn phải trả</span><strong th:text="${#numbers.formatInteger(invoiceCheckout.intent.amount,1,'POINT') + ' đ'}"></strong></p>
+              <p><span>Nội dung chuyển khoản</span><strong data-payment-code th:text="${invoiceCheckout.intent.paymentCode}"></strong></p>
+              <button class="staff-button is-outline" type="button" data-copy-payment-code>Sao chép nội dung</button>
+            </div>
+            <p th:unless="${invoiceCheckout.hasQr()}">Chưa cấu hình tài khoản nhận QR. Liên hệ quản trị viên.</p>
+          </div>
+          <form th:if="${invoiceCheckout != null and demoEnabled and invoicePaymentStatus.status == 'WAITING'}"
+              class="staff-actions" th:action="@{${opsBase + '/orders/{id}/payment-demo'}(id=${booking.id})}" method="post"
+              th:attr="data-partial-submit=${staffPos == true ? '' : null}">
+            <button class="staff-button is-outline" type="submit">[DEMO] Giả lập đã chuyển khoản</button>
+          </form>
+          <form th:if="${invoiceCheckout != null}" class="staff-actions" th:action="@{${opsBase + '/orders/{id}/pay'}(id=${booking.id})}" method="post"
+              th:attr="data-partial-submit=${staffPos == true ? '' : null}">
+            <input type="hidden" name="method" value="TRANSFER" />
+            <input type="hidden" name="paymentCode" th:value="${invoiceCheckout.intent.paymentCode}" />
+            <button class="staff-button" type="submit" data-invoice-confirm
+                th:disabled="${!invoicePaymentStatus.confirmEnabled}">Xác nhận thanh toán chuyển khoản</button>
+          </form>
+        </section>
+      </div>
+      <form class="staff-actions" th:if="${view.balance.signum() == 0}"
+          th:action="@{${opsBase + '/orders/{id}/pay'}(id=${booking.id})}" method="post"
+          th:attr="data-partial-submit=${staffPos == true ? '' : null}">
+        <input type="hidden" name="method" value="DEPOSIT" /><input type="hidden" name="received" value="true" />
+        <button class="staff-button" type="submit">Chốt hóa đơn bằng tiền cọc</button>
+      </form>
+    </section>
+    <section id="checkout" class="staff-panel" th:fragment="recorded(showTotals)" th:if="${payment != null}">
+      <h2>Thông tin thanh toán</h2>
+      <th:block th:if="${showTotals}"><dl th:replace="~{staff/fragments/settlement :: totals(${view})}"></dl></th:block>
+      <dl class="staff-details">
+        <div><dt>Đã thu</dt><dd th:text="${#numbers.formatInteger(payment.amount, 1, 'POINT') + ' đ'}"></dd></div>
+        <div><dt>Phương thức</dt><dd th:text="${payment.methodLabel}"></dd></div>
+        <div><dt>Thời điểm</dt><dd th:text="${#temporals.format(payment.paidAt, 'dd/MM/yyyy · HH:mm')}"></dd></div>
+        <div><dt>Nhân viên xác nhận</dt><dd th:text="${payment.receivedBy}"></dd></div>
+        <div th:if="${payment.transferReference != null}"><dt>Mã giao dịch</dt><dd th:text="${payment.transferReference}"></dd></div>
+      </dl>
+      <form class="staff-actions" th:if="${booking.status == 'SEATED'}" th:action="@{${opsBase + '/reservations/{id}/status'}(id=${booking.id})}" method="post" data-partial-submit>
+        <input type="hidden" name="from" value="order" /><button class="staff-button" name="status" value="COMPLETED">Kết thúc phục vụ</button>
+      </form>
+    </section>
+  </body>
+</html>

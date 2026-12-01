@@ -95,6 +95,10 @@ public class DiningOrder {
         .reduce(BigDecimal.ZERO, BigDecimal::add);
   }
 
+  public int getItemCount() {
+    return items.stream().filter(item -> !item.isCancelled()).mapToInt(DiningOrderItem::getQuantity).sum();
+  }
+
   public BigDecimal getVoucherDiscount() { return voucherDiscount==null ? BigDecimal.ZERO : voucherDiscount; }
 
   public BigDecimal getNetTotal() { return getCurrentTotal().subtract(getVoucherDiscount()).max(BigDecimal.ZERO); }

@@ -45,22 +45,30 @@ public class DiningOrderService {
   private final EmployeeActivityService activity;
 
   public record OrderView(Reservation booking, DiningOrder order, DiningPayment payment) {
-    public BigDecimal getTotal() {
-      return order == null ? BigDecimal.ZERO : order.getTotalAmount() == null ? order.getNetTotal() : order.getTotalAmount();
-    }
+    public BigDecimal getTotal() { return orderTotal(order); }
     public BigDecimal getDepositApplied() { return payment == null ? booking.getAvailableDeposit().min(getTotal()) : payment.getDepositApplied(); }
     public BigDecimal getBalance() { return payment == null ? getTotal().subtract(getDepositApplied()) : BigDecimal.ZERO; }
     public BigDecimal getExcess() {
       return payment == null ? booking.getAvailableDeposit().subtract(getDepositApplied()) : booking.getRefundRemaining();
     }
   }
-  public record ServingTable(Reservation booking, DiningOrder order) {}
+  public record ServingTable(Reservation booking, DiningOrder order) {
+    public String getStatus() { return order == null ? Reservation.SEATED : order.getStatus(); }
+    public String getStatusLabel() { return order == null ? "Chưa mở đơn" : order.getStatusLabel(); }
+    public int getItemCount() { return order == null ? 0 : order.getItemCount(); }
+    public BigDecimal getTotal() { return orderTotal(order); }
+  }
+
+  private static BigDecimal orderTotal(DiningOrder order) {
+    if (order == null) return BigDecimal.ZERO;
+    return order.getTotalAmount() == null ? order.getNetTotal() : order.getTotalAmount();
+  }
 
   @Transactional(readOnly = true)
   public List<ServingTable> servingTables() {
     var serving = reservations.findByStatusInAndTableIsNotNull(List.of(Reservation.SEATED));
     if (serving.isEmpty()) return List.of();
-    var openOrders = orders.findByReservation_IdIn(serving.stream().map(Reservation::getId).toList()).stream()
+    var openOrders = orders.findWithItemsByReservation_IdIn(serving.stream().map(Reservation::getId).toList()).stream()
         .collect(Collectors.toMap(order -> order.getReservation().getId(), Function.identity()));
     return serving.stream().sorted(Comparator.comparing(Reservation::getStartsAt))
         .map(booking -> new ServingTable(booking, openOrders.get(booking.getId()))).toList();
@@ -80,15 +88,31 @@ public class DiningOrderService {
   public void open(Long reservationId, String actor) {
     Reservation booking = lockBooking(reservationId);
     requireSeated(booking);
-    if (orders.findByReservation_Id(reservationId).isEmpty()) {
+    openIfMissing(booking, actor);
+  }
+
+  private DiningOrder openIfMissing(Reservation booking, String actor) {
+    return orders.findByReservation_Id(booking.getId()).orElseGet(() -> {
       DiningOrder opened = orders.saveAndFlush(new DiningOrder(booking, actor, now()));
       activity.record("Mở hóa đơn", "DINING_ORDER", opened.getId(), opened.getInvoiceNumber(), null);
-    }
+      return opened;
+    });
+  }
+
+  @PreAuthorize("hasAnyRole('STAFF', 'ADMIN') and #actor == authentication.name")
+  @Transactional(isolation = Isolation.READ_COMMITTED)
+  public void addItemOpeningOrder(Long reservationId, Long dishId, int quantity, String actor) {
+    Reservation booking = lockBooking(reservationId);
+    requireSeated(booking);
+    addItem(requireDraft(openIfMissing(booking, actor)), dishId, quantity);
   }
 
   @Transactional(isolation = Isolation.READ_COMMITTED)
   public void addItem(Long reservationId, Long dishId, int quantity) {
-    DiningOrder order = draft(reservationId);
+    addItem(draft(reservationId), dishId, quantity);
+  }
+
+  private void addItem(DiningOrder order, Long dishId, int quantity) {
     validateQuantity(quantity);
     Dish dish = dishes.findSellable(dishId)
         .orElseThrow(() -> new BookingException(null, "Món không còn được bán."));
@@ -99,13 +123,19 @@ public class DiningOrderService {
   }
 
   @Transactional(isolation = Isolation.READ_COMMITTED)
-  public boolean adjustItem(Long reservationId, Long itemId, Integer quantity, boolean cancel) {
+  public boolean adjustItem(Long reservationId, Long itemId, Integer quantity, Integer delta, boolean cancel) {
     DiningOrder order = draft(reservationId);
     DiningOrderItem item = order.getItems().stream().filter(line -> line.getId().equals(itemId)).findFirst()
         .orElseThrow(() -> new BookingException(null, "Không tìm thấy món trong hóa đơn này."));
     if (cancel) item.cancel();
     else {
       if (item.isCancelled()) throw new BookingException(null, "Món này đã bị hủy.");
+      if (delta != null) {
+        if (quantity != null || (delta != -1 && delta != 1)) {
+          throw new BookingException(null, "Thao tác đổi số lượng không hợp lệ.");
+        }
+        quantity = item.getQuantity() + delta;
+      }
       validateQuantity(quantity);
       item.changeQuantity(quantity);
     }
@@ -258,7 +288,10 @@ public class DiningOrderService {
 
   private DiningOrder draft(Long reservationId) {
     requireSeated(lockBooking(reservationId));
-    DiningOrder order = requireOrder(reservationId);
+    return requireDraft(requireOrder(reservationId));
+  }
+
+  private DiningOrder requireDraft(DiningOrder order) {
     if (!DiningOrder.DRAFT.equals(order.getStatus())) throw new BookingException(null, "Hóa đơn đã chốt và không thể sửa món.");
     return order;
   }

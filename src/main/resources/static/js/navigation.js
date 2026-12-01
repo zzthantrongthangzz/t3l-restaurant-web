@@ -134,7 +134,11 @@
   function identity(shell) {
     return [...shell.querySelectorAll('a, summary, .sidebar-account-label')]
       .filter(node => !node.matches('.skip-link'))
-      .map(node => node.matches('[data-header-login]') ? 'login' : node.textContent.trim()).join('|');
+      .map(node => {
+        if (node.matches('[data-header-login]')) return 'login';
+        if (node.matches('[data-pending-bookings]')) return 'pending-bookings';
+        return node.textContent.trim();
+      }).join('|');
   }
 
   function updateShell(shell, incoming) {
@@ -226,7 +230,17 @@
     failure.className = 'navigation-error';
     failure.setAttribute('role', 'alert');
     failure.textContent = 'Không thể xác nhận kết quả. Hãy kiểm tra lại trạng thái trên trang trước khi gửi lại.';
-    document.querySelector(frame)?.prepend(failure);
+    const main = document.querySelector(frame);
+    if (main?.matches('[data-pos]')) {
+      main.dataset.posStale = '';
+      const reload = document.createElement('a');
+      reload.className = 'staff-link';
+      reload.href = shownUrl.href;
+      reload.dataset.nativeNavigation = '';
+      reload.textContent = 'Tải lại đơn';
+      failure.append(' ', reload);
+    }
+    main?.prepend(failure);
   }
 
   async function visit(url, { mode = 'push', keepScroll = false, body } = {}) {
@@ -280,7 +294,7 @@
       const focused = document.activeElement;
       if (body && response.ok && response.redirected) entries.delete(entry);
       const state = mode === 'pop' ? entries.get(targetEntry) ?? {} : keepScroll
-        ? body ? { board: leaving.board } : leaving : {};
+        ? body ? { board: leaving.board, pos: leaving.pos } : leaving : {};
       if (mode !== 'pop' && !samePage(destination, shownUrl)) {
         entry = ++nextEntry;
         history.pushState({ ...history.state, t3lPage: entry }, '', destination);

@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+  <head th:replace="~{staff/fragments/shell :: head('Gọi món và thanh toán')}"></head>
+  <body class="staff-page">
+    <header th:replace="~{staff/fragments/shell :: header('orders')}"></header>
+    <main id="main" class="staff-main staff-pos" data-navigation data-pos>
+      <div class="staff-page-heading pos-heading">
+        <div>
+          <h1>Gọi món &amp; thanh toán</h1>
+          <p>Quản lý các bàn đang phục vụ tại nhà hàng.</p>
+        </div>
+        <a class="staff-button is-outline pos-icon-link" th:href="@{/staff/tables}">
+          <svg th:replace="~{staff/fragments/shell :: icon('tables')}"></svg>
+          Sơ đồ bàn
+        </a>
+      </div>
+
+      <section class="pos-metrics" aria-label="Thống kê lượt phục vụ">
+        <div class="staff-panel pos-metric">
+          <span class="pos-metric-label">Đang phục vụ</span>
+          <strong class="pos-metric-value" th:text="${#lists.size(serving)}"></strong>
+          <span class="pos-metric-icon"><svg th:replace="~{staff/fragments/shell :: icon('dining')}"></svg></span>
+        </div>
+        <div class="staff-panel pos-metric">
+          <span class="pos-metric-label">Đang gọi món</span>
+          <strong class="pos-metric-value" th:text="${orderingCount}"></strong>
+          <span class="pos-metric-icon pos-metric-order"><svg th:replace="~{staff/fragments/shell :: icon('menu')}"></svg></span>
+        </div>
+        <div class="staff-panel pos-metric">
+          <span class="pos-metric-label">Chờ thanh toán</span>
+          <strong class="pos-metric-value" th:text="${checkoutCount}"></strong>
+          <span class="pos-metric-icon pos-metric-checkout"><svg th:replace="~{staff/fragments/shell :: icon('receipt')}"></svg></span>
+        </div>
+      </section>
+
+      <div class="pos-filters" th:unless="${#lists.isEmpty(serving)}" hidden data-pos-filters>
+        <label class="pos-search">
+          <span class="staff-visually-hidden">Tìm số bàn hoặc tên khách</span>
+          <svg th:replace="~{staff/fragments/shell :: icon('search')}"></svg>
+          <input id="pos-table-search" type="search" placeholder="Tìm số bàn, tên khách…" data-pos-search />
+        </label>
+        <label class="staff-field">
+          <span class="staff-visually-hidden">Trạng thái bàn</span>
+          <select id="pos-table-status" data-pos-status>
+            <option value="">Tất cả trạng thái</option>
+            <option value="SEATED">Chưa mở đơn</option>
+            <option value="DRAFT">Đang gọi món</option>
+            <option value="FINALIZED">Chờ thanh toán</option>
+            <option value="PAID">Đã thanh toán</option>
+            <option value="VOID">Đã đóng đơn</option>
+          </select>
+        </label>
+      </div>
+      <p class="staff-empty pos-empty" th:if="${#lists.isEmpty(serving)}">Chưa có bàn đang phục vụ.</p>
+      <p class="staff-empty pos-empty" data-pos-no-results role="status" hidden>Không tìm thấy bàn phù hợp.</p>
+
+      <div class="pos-table-grid">
+        <article class="staff-panel pos-table" th:each="item : ${serving}" th:with="booking=${item.booking}"
+            th:attr="data-pos-name=${booking.table.code + ' ' + booking.guestName},data-pos-table=${booking.table.code},data-pos-state=${item.status}">
+          <div class="pos-table-title">
+            <h2 th:text="${booking.table.code}"></h2>
+            <span class="staff-badge" th:attr="data-status=${item.status}" th:text="${item.statusLabel}"></span>
+          </div>
+          <strong class="pos-guest" th:text="${booking.guestName}"></strong>
+          <div class="pos-table-meta">
+            <span><svg th:replace="~{staff/fragments/shell :: icon('person')}"></svg>
+              <span th:text="${booking.guestCount + ' khách'}"></span></span>
+            <span><svg th:replace="~{staff/fragments/shell :: icon('dining')}"></svg>
+              <span th:text="${item.itemCount + ' phần món'}"></span></span>
+          </div>
+          <div class="pos-table-total">
+            <span>Tạm tính</span>
+            <strong th:text="${#numbers.formatInteger(item.total, 1, 'POINT') + ' đ'}"></strong>
+          </div>
+          <a class="staff-button" th:href="@{/staff/orders/{id}(id=${booking.id})}">Quản lý đơn món</a>
+        </article>
+      </div>
+    </main>
+    <script data-page-script th:src="@{/js/staff-pos.js}" defer></script>
+  </body>
+</html>

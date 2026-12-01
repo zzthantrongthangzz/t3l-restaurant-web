@@ -30,6 +30,8 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import t3l.restaurant.t3l_restaurant.dto.CashSaleForm;
 import t3l.restaurant.t3l_restaurant.dto.ReservationForm;
 import t3l.restaurant.t3l_restaurant.dto.ReservationUpdateForm;
+import t3l.restaurant.t3l_restaurant.entity.DiningOrder;
+import t3l.restaurant.t3l_restaurant.entity.Dish;
 import t3l.restaurant.t3l_restaurant.entity.Reservation;
 import t3l.restaurant.t3l_restaurant.entity.PaymentIntent;
 import t3l.restaurant.t3l_restaurant.entity.RestaurantTable;
@@ -426,15 +428,22 @@ public class StaffController {
 
   @GetMapping("/orders")
   public String orders(Model model) {
-    model.addAttribute("serving", orders.servingTables());
-    return "staff/orders";
+    var serving = orders.servingTables();
+    model.addAttribute("serving", serving);
+    if ("/admin".equals(operationsBase())) return "staff/orders";
+
+    model.addAttribute("staffPos", true);
+    model.addAttribute("orderingCount", serving.stream().filter(table -> DiningOrder.DRAFT.equals(table.getStatus())).count());
+    model.addAttribute("checkoutCount", serving.stream().filter(table -> DiningOrder.FINALIZED.equals(table.getStatus())).count());
+    return "staff/pos/orders";
   }
 
   @GetMapping("/orders/{id}")
   public String order(@PathVariable Long id, Model model) {
     var view = requireBooking(id);
     model.addAttribute("view", view);
-    model.addAttribute("dishes", dishes.findByAvailableTrueOrderByCategoryNameAscNameAsc());
+    var availableDishes = dishes.findByAvailableTrueOrderByCategoryNameAscNameAsc();
+    model.addAttribute("dishes", availableDishes);
     var checkout = paymentIntents.invoiceCheckout(id);
     var status = paymentIntents.invoiceStatus(checkout);
     model.addAttribute("invoiceCheckout", checkout);
@@ -443,7 +452,11 @@ public class StaffController {
     model.addAttribute("demoEnabled", sepay.demoAllowed());
     model.addAttribute("qrIssuing", paymentIntents.usesQr());
     model.addAttribute("qrPayments", paymentIntents.usesQr() || !status.cashBlockReason().isEmpty());
-    return "staff/order";
+    if ("/admin".equals(operationsBase())) return "staff/order";
+
+    model.addAttribute("staffPos", true);
+    model.addAttribute("dishCategories", availableDishes.stream().map(Dish::getCategoryName).distinct().toList());
+    return "staff/pos/order";
   }
 
   @PostMapping("/orders/{id}/open")
@@ -452,17 +465,22 @@ public class StaffController {
   }
 
   @PostMapping("/orders/{id}/items")
-  public String addItem(@PathVariable Long id, @RequestParam Long dishId, @RequestParam int quantity, RedirectAttributes redirect) {
-    return action(redirect, ORDERS + "/" + id, "Đã thêm món.", () -> orders.addItem(id, dishId, quantity));
+  public String addItem(@PathVariable Long id, @RequestParam Long dishId, @RequestParam int quantity,
+      @RequestParam(defaultValue = "false") boolean openIfNeeded, Authentication actor, RedirectAttributes redirect) {
+    return action(redirect, ORDERS + "/" + id, "Đã thêm món.", () -> {
+      if (openIfNeeded) orders.addItemOpeningOrder(id, dishId, quantity, actor.getName());
+      else orders.addItem(id, dishId, quantity);
+    });
   }
 
   @PostMapping("/orders/{id}/items/{itemId}")
   public String updateItem(@PathVariable Long id, @PathVariable Long itemId,
-      @RequestParam(required = false) Integer quantity, @RequestParam(defaultValue = "false") boolean cancel,
+      @RequestParam(required = false) Integer quantity, @RequestParam(required = false) Integer delta,
+      @RequestParam(defaultValue = "false") boolean cancel,
       RedirectAttributes redirect) {
     return action(redirect, ORDERS + "/" + id, cancel ? "Đã hủy món." : "Đã cập nhật số lượng.",
         () -> {
-          if (orders.adjustItem(id,itemId,quantity,cancel))
+          if (orders.adjustItem(id, itemId, quantity, delta, cancel))
             redirect.addFlashAttribute("voucherNotice","Voucher đã được gỡ vì giỏ món không còn đạt điều kiện.");
         });
   }
