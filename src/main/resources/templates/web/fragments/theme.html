@@ -25,7 +25,7 @@
     <th:block th:unless="${themeOnly}">
       <link rel="stylesheet" th:href="@{/css/customer-menu.css}" />
       <link rel="stylesheet" th:href="@{/css/navigation.css}" />
-      <link rel="stylesheet" sec:authorize="isAnonymous() or hasAnyRole('BUYER', 'ADMIN')" th:if="${hideChat != true}" th:href="@{/css/chatbox.css(v=smart-planning)}" />
+      <link rel="stylesheet" sec:authorize="isAnonymous() or hasAnyRole('BUYER', 'ADMIN')" th:if="${hideChat != true}" th:href="@{/css/chatbox.css(v=message-colors)}" />
     </th:block>
     <script defer th:src="@{/js/theme.js}"></script>
   </th:block>

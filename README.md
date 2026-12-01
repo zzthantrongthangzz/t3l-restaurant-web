@@ -1,6 +1,7 @@
 # T3L Restaurant
 
-Đồ án môn **Lập trình WWW Java** chuyển nghiệp vụ của [ứng dụng desktop T3L](https://github.com/zzthantrongthangzz/RestaurantReservationManagement_T3L) sang website quản lý **một nhà hàng**. Mục tiêu là cho khách đặt bàn trực tuyến, giảm trùng lịch khi nhiều người cùng đặt, hỗ trợ nhân viên theo dõi từ lúc duyệt đến lúc thanh toán, và giúp quản trị viên kiểm tra doanh thu cùng lịch sử thao tác.
+Đồ án môn **Lập trình WWW Java** - WEBSITE GIỚI THIỆU VÀ CHO PHÉP ĐĂNG KÝ ĐẶT BÀN NHÀ HÀNG TRỰC TUYẾN.
+Mục tiêu là cho khách đặt bàn trực tuyến, giảm trùng lịch khi nhiều người cùng đặt, hỗ trợ nhân viên theo dõi từ lúc duyệt đến lúc thanh toán, và giúp quản trị viên kiểm tra doanh thu cùng lịch sử thao tác.
 
 ## Thành viên
 
