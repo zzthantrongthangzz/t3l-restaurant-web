@@ -84,14 +84,20 @@ public class StaffController {
   public String reservations(@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
       @RequestParam(defaultValue = "") String status, @RequestParam(defaultValue = "") String q,
       @RequestParam(defaultValue = "") String scope, @RequestParam(defaultValue = "0") int page,
+      @RequestParam(defaultValue = "arrival") String sort,
       Authentication actor, Model model) {
     boolean staffList = "/staff".equals(operationsBase());
     boolean pendingScope = List.of("active-pending", "pending-confirmation", "pending-deposit").contains(scope);
-    String selectedScope = pendingScope || (staffList && List.of("upcoming", "attention", "late", "backlog", "arrived").contains(scope)) ? scope : "";
+    String selectedScope = pendingScope || (staffList && List.of("all", "upcoming", "attention", "late", "backlog", "arrived").contains(scope)) ? scope : "";
     String selectedStatus = StaffWorkspaceService.STATUSES.contains(status) ? status : "";
     var now = LocalDateTime.now(schedule.getClock());
     var today = now.toLocalDate();
-    var results = workspace.searchQuick(date, selectedStatus, q, page, selectedScope, staffList, now);
+    boolean defaultStaffList = staffList && date == null && selectedScope.isEmpty() && selectedStatus.isEmpty()
+        && q.isBlank() && request.getParameter("date") == null;
+    LocalDate selectedDate = defaultStaffList ? today : date;
+    if (staffList && selectedScope.isEmpty() && selectedDate == null) selectedScope = "all";
+    boolean byTable = staffList && "table".equals(sort);
+    var results = workspace.searchQuick(selectedDate, selectedStatus, q, page, selectedScope, staffList, byTable, now);
     boolean shiftOpen = shifts.current(actor.getName()) != null;
     var pendingReviews = changes.pendingReviews();
     if (staffList) {
@@ -99,10 +105,9 @@ public class StaffController {
       model.addAttribute("reviewByBooking", pendingReviews.stream().collect(Collectors.toMap(
           item -> item.request().getReservation().getId(), item -> item.request().getId(), (first, next) -> first)));
       String quick = selectedScope;
-      if (quick.isEmpty() && selectedStatus.isEmpty()) {
-        quick = date == null ? "all" : today.equals(date) ? "today" : "";
-      } else if (quick.isEmpty() && date == null && Reservation.PENDING.equals(selectedStatus)) {
-        quick = "pending";
+      if (quick.isEmpty() || "all".equals(quick)) {
+        quick = "";
+        if (selectedStatus.isEmpty()) quick = selectedDate == null ? "all" : today.equals(selectedDate) ? "today" : "";
       }
       model.addAttribute("quick", quick);
       model.addAttribute("today", today);
@@ -113,9 +118,10 @@ public class StaffController {
     var labels = new LinkedHashMap<String, String>();
     StaffWorkspaceService.STATUSES.forEach(value -> labels.put(value, Reservation.labelFor(value)));
     model.addAttribute("results", results);
-    model.addAttribute("date", date);
+    model.addAttribute("date", selectedDate);
     model.addAttribute("status", selectedStatus);
     model.addAttribute("scope", selectedScope);
+    model.addAttribute("reservationSort", staffList ? (byTable ? "table" : "arrival") : null);
     model.addAttribute("q", q);
     model.addAttribute("statuses", labels);
     model.addAttribute("changeRequests", pendingReviews);
@@ -287,6 +293,14 @@ public class StaffController {
       default -> RESERVATIONS;
     };
     if ("table".equals(from)) keepBoardFilters(redirect, returnDate, returnTime, returnGuests);
+    if ("list".equals(from)) {
+      if (returnDate != null) redirect.addAttribute("date", returnDate);
+      Map.of("status", "returnStatus", "q", "returnQuery", "scope", "returnScope", "sort", "returnSort")
+          .forEach((name, parameter) -> {
+            String value = request.getParameter(parameter);
+            if (value != null && !value.isBlank()) redirect.addAttribute(name, value);
+          });
+    }
     return action(redirect, target, "Đã cập nhật lượt đặt bàn.", () -> bookings.staffStatus(id, status, actor.getName()));
   }
 

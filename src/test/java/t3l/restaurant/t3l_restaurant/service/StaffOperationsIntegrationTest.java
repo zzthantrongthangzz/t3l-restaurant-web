@@ -21,6 +21,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.mock.mockito.SpyBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpSession;
@@ -320,18 +321,22 @@ class StaffOperationsIntegrationTest {
 
   @Test
   void notificationCountsUseTheSameActivePendingScopesAsTheirLists() throws Exception {
+    reservations.saveAndFlush(pendingFixture("T3L-AUDIT-FUTURE", TODAY.plusDays(1), null));
+    reservations.saveAndFlush(pendingFixture("T3L-AUDIT-LATER", TODAY.plusDays(1), TODAY.plusDays(1).atTime(12, 0)));
     reservations.saveAndFlush(pendingFixture("T3L-AUDIT-READY", TODAY, null));
     reservations.saveAndFlush(pendingFixture("T3L-AUDIT-DEPOSIT", TODAY, TODAY.atTime(12, 0)));
     reservations.saveAndFlush(pendingFixture("T3L-AUDIT-EXPIRED", TODAY, TODAY.atTime(10, 0)));
     reservations.saveAndFlush(pendingFixture("T3L-AUDIT-OLD", TODAY.minusDays(1), null));
-    staff(get("/staff/notifications/pending-bookings")).andExpect(jsonPath("$.count").value(2))
-        .andExpect(jsonPath("$.confirmation").value(1)).andExpect(jsonPath("$.deposit").value(1));
+    staff(get("/staff/notifications/pending-bookings")).andExpect(jsonPath("$.count").value(4))
+        .andExpect(jsonPath("$.confirmation").value(2)).andExpect(jsonPath("$.deposit").value(2));
     staff(get("/staff/reservations").param("scope", "pending-confirmation"))
         .andExpect(content().string(containsString("T3L-AUDIT-READY")))
-        .andExpect(content().string(not(containsString("T3L-AUDIT-DEPOSIT"))));
+        .andExpect(content().string(not(containsString("T3L-AUDIT-DEPOSIT"))))
+        .andExpect(result -> assertEquals(List.of("T3L-AUDIT-READY", "T3L-AUDIT-FUTURE"), listedCodes(result.getModelAndView().getModel())));
     staff(get("/staff/reservations").param("scope", "pending-deposit"))
         .andExpect(content().string(containsString("T3L-AUDIT-DEPOSIT")))
-        .andExpect(content().string(not(containsString("T3L-AUDIT-EXPIRED"))));
+        .andExpect(content().string(not(containsString("T3L-AUDIT-EXPIRED"))))
+        .andExpect(result -> assertEquals(List.of("T3L-AUDIT-DEPOSIT", "T3L-AUDIT-LATER"), listedCodes(result.getModelAndView().getModel())));
   }
 
   private Reservation pendingFixture(String code, LocalDate date, LocalDateTime depositDue) {
@@ -501,6 +506,48 @@ class StaffOperationsIntegrationTest {
         .andExpect(status().isOk())
         .andExpect(content().string(containsString("Trang 2 / 2")))
         .andExpect(content().string(containsString("T3L-PAGE-21")));
+  }
+
+  @Test
+  void staffListDefaultsToTodayAndSortsTableNumbersBeforePagination() throws Exception {
+    jdbc.update("update restaurant_tables set code = 'Bàn 2' where id = ?", tableOne);
+    jdbc.update("update restaurant_tables set code = 'Bàn 10' where id = ?", tableTwo);
+    jdbc.update("update restaurant_tables set code = '01VIP', table_type = 'Phòng VIP' where id = ?", smallTable);
+    var two = restaurantTables.findById(tableOne).orElseThrow();
+    var ten = restaurantTables.findById(tableTwo).orElseThrow();
+    var vip = restaurantTables.findById(smallTable).orElseThrow();
+    var sameTime = LocalTime.of(14, 0);
+    reservations.saveAll(List.of(
+        new Reservation("T3L-ORDER-VIP", "Khách VIP", "0900000000", null, vip, TODAY, sameTime, 2, null, true),
+        new Reservation("T3L-ORDER-NO-TABLE", "Khách chưa có bàn", "0900000000", null, null, TODAY, sameTime, 2, null, true),
+        new Reservation("T3L-ORDER-TEN", "Khách bàn 10", "0900000000", null, ten, TODAY, sameTime, 2, null, true),
+        new Reservation("T3L-ORDER-TWO", "Khách bàn 2", "0900000000", null, two, TODAY, sameTime, 2, null, true),
+        new Reservation("T3L-ORDER-EARLY", "Khách bàn 10 đến sớm", "0900000000", null, ten, TODAY, LocalTime.NOON, 2, null, true)));
+    for (int day = 1; day <= 20; day++) {
+      reservations.save(new Reservation("T3L-ORDER-DAY-" + day, "Khách đặt trước", "0900000000", null, null,
+          TODAY.plusDays(day), sameTime, 2, null, true));
+    }
+
+    String path = "/staff/reservations";
+    staff(get(path)).andExpect(status().isOk()).andExpect(model().attribute("date", TODAY))
+        .andExpect(model().attribute("quick", "today"))
+        .andExpect(result -> assertEquals(List.of("T3L-ORDER-EARLY", "T3L-ORDER-TWO", "T3L-ORDER-TEN",
+            "T3L-ORDER-VIP", "T3L-ORDER-NO-TABLE"), listedCodes(result.getModelAndView().getModel())));
+    staff(get(path).param("date", "")).andExpect(status().isOk()).andExpect(model().attribute("quick", "all"));
+    staff(get(path).param("scope", "all").param("sort", "table").param("q", "ORDER"))
+        .andExpect(status().isOk()).andExpect(model().attribute("reservationSort", "table"))
+        .andExpect(content().string(containsString("q=ORDER&amp;scope=all&amp;page=1&amp;sort=table")))
+        .andExpect(result -> assertEquals(List.of("T3L-ORDER-TWO", "T3L-ORDER-EARLY", "T3L-ORDER-TEN",
+            "T3L-ORDER-VIP", "T3L-ORDER-NO-TABLE"), listedCodes(result.getModelAndView().getModel()).subList(0, 5)));
+    staff(get(path).param("scope", "all").param("sort", "table").param("q", "ORDER").param("page", "1"))
+        .andExpect(status().isOk())
+        .andExpect(result -> assertEquals(List.of("T3L-ORDER-DAY-16", "T3L-ORDER-DAY-17", "T3L-ORDER-DAY-18",
+            "T3L-ORDER-DAY-19", "T3L-ORDER-DAY-20"), listedCodes(result.getModelAndView().getModel())));
+  }
+
+  private static List<String> listedCodes(Map<String, Object> model) {
+    return ((Page<?>) model.get("results")).getContent().stream().map(Reservation.class::cast)
+        .map(Reservation::getCode).toList();
   }
 
   @Test

@@ -85,14 +85,18 @@
                   <button class="staff-button is-danger" type="submit" name="received" value="false" formnovalidate>Từ chối mã giao dịch</button>
                 </div>
               </form>
-              <form class="staff-actions" th:if="${booking.depositStatus == 'REFUND_PENDING'}"
+              <form class="staff-form" th:if="${booking.depositStatus == 'REFUND_PENDING'}"
                   th:action="@{${opsBase + '/reservations/{id}/deposit/refund'}(id=${booking.id})}" method="post">
-                <label class="staff-field">Số tiền đã chuyển hoàn
-                  <input type="number" name="amount" min="1" step="1" required />
-                  <small th:text="${'Chờ hoàn ' + #numbers.formatInteger(booking.refundRemaining,1,'POINT') + ' đ'}"></small>
-                </label>
-                <label class="staff-field">Mã giao dịch hoàn tiền <input name="reference" minlength="4" maxlength="80" required /></label>
-                <button class="staff-button" type="submit">Ghi nhận đã hoàn tiền</button>
+                <div class="staff-form-grid staff-refund-fields">
+                  <label class="staff-field">Số tiền đã chuyển hoàn
+                    <input type="number" name="amount" min="1" step="1" required />
+                    <small th:text="${'Chờ hoàn ' + #numbers.formatInteger(booking.refundRemaining,1,'POINT') + ' đ'}"></small>
+                  </label>
+                  <label class="staff-field">Mã giao dịch hoàn tiền <input name="reference" minlength="4" maxlength="80" required /></label>
+                </div>
+                <div class="staff-actions">
+                  <button class="staff-button" type="submit">Ghi nhận đã hoàn tiền</button>
+                </div>
               </form>
             </section>
             <section th:replace="~{staff/fragments/sepay-review :: reviews(${sepayReviews}, ${booking.id}, 'DEPOSIT')}"></section>

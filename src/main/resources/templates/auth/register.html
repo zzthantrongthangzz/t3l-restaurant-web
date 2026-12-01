@@ -52,7 +52,7 @@
             <button th:replace="~{auth/fragments/account-controls :: passwordToggle('register-password', 'mật khẩu')}"></button>
           </div>
           <small id="register-password-error" class="register-error" th:errors="*{password}"></small>
-          <p id="register-password-help" class="register-hint">Ít nhất 12 ký tự, tối đa 72 byte UTF-8.</p>
+          <p id="register-password-help" class="register-hint">Ít nhất 12 ký tự.</p>
         </div>
 
         <div class="login-field">

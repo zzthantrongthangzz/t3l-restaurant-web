@@ -2,6 +2,8 @@ package t3l.restaurant.t3l_restaurant.service;
 
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
+import jakarta.persistence.criteria.JoinType;
+import jakarta.persistence.criteria.Order;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import java.math.BigDecimal;
@@ -33,6 +35,7 @@ import t3l.restaurant.t3l_restaurant.entity.SepayTransfer;
 import t3l.restaurant.t3l_restaurant.entity.ReservationChangeRequest;
 import t3l.restaurant.t3l_restaurant.entity.ReservationEvent;
 import t3l.restaurant.t3l_restaurant.entity.RestaurantTable;
+import t3l.restaurant.t3l_restaurant.entity.TableKind;
 import t3l.restaurant.t3l_restaurant.repository.ReservationChangeRequestRepository;
 import t3l.restaurant.t3l_restaurant.repository.DiningOrderRepository;
 import t3l.restaurant.t3l_restaurant.repository.PaymentIntentRepository;
@@ -50,6 +53,8 @@ public class StaffWorkspaceService {
   private static final List<String> SCHEDULED = List.of(PENDING, CONFIRMED);
   private static final List<String> UNRESOLVED = List.of(PENDING, CONFIRMED, CHECKED_IN);
   private static final Sort ARRIVAL_ORDER = Sort.by("reservationDate", "reservationTime", "id");
+  private static final List<String> TABLE_KINDS = Stream.of(TableKind.values())
+      .flatMap(kind -> Stream.of(kind.name(), kind.getLabel())).map(value -> value.toLowerCase(Locale.ROOT)).toList();
   private static final int DASHBOARD_ARRIVAL_MINUTES = 30;
   private static final int RESERVATIONS_PAGE_SIZE = 20;
   private final ReservationRepository reservations;
@@ -308,18 +313,21 @@ public class StaffWorkspaceService {
 
   @Transactional(readOnly = true)
   public Page<Reservation> searchQuick(LocalDate date, String status, String query, int page,
-      String scope, boolean staffList, LocalDateTime now) {
+      String scope, boolean staffList, boolean byTable, LocalDateTime now) {
     String value = query == null ? "" : query.strip();
     String like = like(value.toLowerCase(Locale.ROOT));
     String codeLike = like(value.toUpperCase(Locale.ROOT));
     String phoneValue = ReservationManagementService.canonicalPhone(value);
     String phoneLike = like(phoneValue);
+    boolean pendingQueue = List.of("active-pending", "pending-confirmation", "pending-deposit").contains(scope);
+    boolean nearestFirst = date != null || "upcoming".equals(scope)
+        || (staffList && (pendingQueue || PENDING.equals(status)));
     var noShowCutoff = staffList && "attention".equals(scope) ? now.minusMinutes(schedule.getNoShowMinutes()) : null;
     Specification<Reservation> spec = (root, criteriaQuery, cb) -> {
       List<Predicate> conditions = new ArrayList<>();
       if (date != null) conditions.add(cb.equal(root.get("reservationDate"), date));
       if (STATUSES.contains(status)) conditions.add(cb.equal(root.get("status"), status));
-      if (List.of("active-pending", "pending-confirmation", "pending-deposit").contains(scope)) {
+      if (pendingQueue) {
         conditions.add(pendingScope(root, cb, now, scope));
       } else if (staffList) {
         var awaiting = root.get("status").in(SCHEDULED);
@@ -360,12 +368,39 @@ public class StaffWorkspaceService {
         }
         conditions.add(cb.or(matches.toArray(Predicate[]::new)));
       }
+      if (staffList && criteriaQuery.getResultType() == Reservation.class) {
+        orderStaffReservations(root, criteriaQuery, cb, byTable, nearestFirst);
+      }
       return cb.and(conditions.toArray(Predicate[]::new));
     };
-    var sort = date != null || "upcoming".equals(scope) ? Sort.by("reservationDate", "reservationTime", "id")
-        : Sort.by(Sort.Direction.DESC, "reservationDate", "reservationTime", "id");
+    var sort = staffList ? Sort.unsorted() : (nearestFirst ? ARRIVAL_ORDER : ARRIVAL_ORDER.descending());
     return reservations.findAll(spec, PageRequest.of(Math.clamp(page, 0, Integer.MAX_VALUE / RESERVATIONS_PAGE_SIZE),
         RESERVATIONS_PAGE_SIZE, sort));
+  }
+
+  private void orderStaffReservations(Root<Reservation> root, CriteriaQuery<?> query, CriteriaBuilder cb,
+      boolean byTable, boolean nearestFirst) {
+    var table = root.join("table", JoinType.LEFT);
+    var code = cb.lower(table.<String>get("code"));
+    var kind = cb.coalesce(cb.lower(table.<String>get("tableKind")), "");
+    var vip = cb.or(kind.in("vip", TableKind.VIP.getLabel().toLowerCase(Locale.ROOT)),
+        cb.and(cb.not(kind.in(TABLE_KINDS)), cb.like(cb.lower(table.<String>get("tableType")), "%vip%")));
+    var tableGroup = cb.<Integer>selectCase().when(cb.isNull(table.get("id")), 2).when(vip, 1).otherwise(0);
+    var prefix = cb.function("regexp_replace", String.class, code, cb.literal("[0-9]+$"), cb.literal(""));
+    var number = cb.function("regexp_replace", String.class, code, cb.literal("^.*[^0-9]"), cb.literal(""));
+    var tableNumber = cb.function("lpad", String.class, number, cb.literal(32), cb.literal("0"));
+    var tableOrder = List.of(cb.asc(tableGroup), cb.asc(prefix), cb.asc(tableNumber), cb.asc(code));
+
+    var date = root.get("reservationDate");
+    var time = root.get("reservationTime");
+    boolean ascending = nearestFirst || byTable;
+    var arrivalOrder = ascending ? List.of(cb.asc(date), cb.asc(time)) : List.of(cb.desc(date), cb.desc(time));
+    List<Order> ordering = new ArrayList<>();
+    if (!byTable) ordering.addAll(arrivalOrder);
+    ordering.addAll(tableOrder);
+    if (byTable) ordering.addAll(arrivalOrder);
+    ordering.add(ascending ? cb.asc(root.get("id")) : cb.desc(root.get("id")));
+    query.orderBy(ordering);
   }
 
   private Predicate startsAfter(Root<Reservation> root, CriteriaBuilder cb, LocalDateTime time) {

@@ -17,12 +17,12 @@
         </div>
         <div class="staff-reservation-filter-head" th:if="${staffList}">
           <nav class="staff-reservation-quick" aria-label="Lọc nhanh lượt đặt">
-            <a th:href="@{/staff/reservations(date=${today},q=${q})}" th:attr="aria-current=${quick == 'today' ? 'true' : null}">Hôm nay</a>
-            <a th:href="@{/staff/reservations(scope='upcoming',q=${q})}" th:attr="aria-current=${quick == 'upcoming' ? 'true' : null}">Sắp tới</a>
-            <a th:href="@{/staff/reservations(scope='pending-confirmation',q=${q})}" th:attr="aria-current=${quick == 'pending-confirmation' ? 'true' : null}">Chờ xác nhận</a>
-            <a th:href="@{/staff/reservations(scope='pending-deposit',q=${q})}" th:attr="aria-current=${quick == 'pending-deposit' ? 'true' : null}">Chờ cọc / đối soát</a>
-            <a th:href="@{/staff/reservations(scope='attention',q=${q})}" th:attr="aria-current=${quick == 'attention' ? 'true' : null}">Cần xử lý</a>
-            <a th:href="@{/staff/reservations(q=${q})}" th:attr="aria-current=${quick == 'all' ? 'true' : null}">Tất cả</a>
+            <a th:href="@{/staff/reservations(date=${today},q=${q},sort=${reservationSort})}" th:attr="aria-current=${quick == 'today' ? 'true' : null}">Hôm nay</a>
+            <a th:href="@{/staff/reservations(scope='upcoming',q=${q},sort=${reservationSort})}" th:attr="aria-current=${quick == 'upcoming' ? 'true' : null}">Sắp tới</a>
+            <a th:href="@{/staff/reservations(scope='pending-confirmation',q=${q},sort=${reservationSort})}" th:attr="aria-current=${quick == 'pending-confirmation' ? 'true' : null}">Chờ xác nhận</a>
+            <a th:href="@{/staff/reservations(scope='pending-deposit',q=${q},sort=${reservationSort})}" th:attr="aria-current=${quick == 'pending-deposit' ? 'true' : null}">Chờ cọc / đối soát</a>
+            <a th:href="@{/staff/reservations(scope='attention',q=${q},sort=${reservationSort})}" th:attr="aria-current=${quick == 'attention' ? 'true' : null}">Cần xử lý</a>
+            <a th:href="@{/staff/reservations(scope='all',q=${q},sort=${reservationSort})}" th:attr="aria-current=${quick == 'all' ? 'true' : null}">Tất cả</a>
           </nav>
           <a class="staff-reservation-review-link" href="#request-queue-title" th:unless="${changeRequests.isEmpty()}"
              th:text="${changeRequests.size() + ' yêu cầu thay đổi chờ duyệt'}"></a>
@@ -39,9 +39,15 @@
             <input name="q" th:type="${staffList ? 'search' : 'text'}" th:value="${q}" maxlength="120" autocomplete="off"
                 th:placeholder="${staffList ? 'Tên, số điện thoại hoặc mã đặt bàn' : null}" />
           </label>
+          <label class="staff-field" th:if="${staffList}">Sắp xếp
+            <select name="sort">
+              <option value="arrival" th:selected="${reservationSort == 'arrival'}">Theo giờ đến</option>
+              <option value="table" th:selected="${reservationSort == 'table'}">Theo số bàn</option>
+            </select>
+          </label>
           <div class="staff-actions"><button class="staff-button" type="submit">Lọc</button>
-            <a class="staff-link" th:if="${!staffList or date != null or !#strings.isEmpty(status) or !#strings.isEmpty(q) or !#strings.isEmpty(scope)}"
-                th:href="@{${opsBase + '/reservations'}}">Bỏ lọc</a></div>
+            <a class="staff-link" th:if="${!staffList or date != today or !#strings.isEmpty(status) or !#strings.isEmpty(q) or !#strings.isEmpty(scope) or reservationSort == 'table'}"
+                th:href="@{${opsBase + '/reservations'}}" th:text="${staffList ? 'Đặt lại' : 'Bỏ lọc'}"></a></div>
         </form>
         <div class="staff-reservation-result">
           <p class="staff-result-count" th:text="${results.totalElements + ' lượt đặt bàn'}"></p>
@@ -57,7 +63,9 @@
             <thead><tr><th scope="col">Khách / mã đặt</th><th scope="col">Lịch đến</th><th scope="col">Bàn</th>
               <th scope="col">Đặt bàn</th><th scope="col">Tiền cọc</th><th scope="col">Thao tác</th></tr></thead>
             <tbody>
-              <tr th:each="booking : ${results.content}" th:with="row=${reservationRows.get(booking.id)},reviewId=${reviewByBooking.get(booking.id)}"
+              <tr th:each="booking : ${results.content}"
+                  th:with="row=${reservationRows.get(booking.id)},reviewId=${reviewByBooking.get(booking.id)},
+                           listAction=@{/staff/reservations/{id}/status(id=${booking.id},from='list',returnDate=${date},returnStatus=${status},returnQuery=${q},returnScope=${scope},returnSort=${reservationSort})}"
                   th:attr="data-reservation-row=${booking.id}" th:classappend="${reviewId != null ? 'has-pending-review' : ''}">
                 <td data-label="Khách / mã đặt"><div class="staff-reservation-cell">
                   <strong th:text="${booking.guestName}"></strong>
@@ -85,14 +93,14 @@
                 </div></td>
                 <td data-label="Thao tác"><div class="staff-reservation-row-actions">
                   <form data-list-action="confirm" th:hidden="${!row.confirm.visible}"
-                        th:action="@{/staff/reservations/{id}/status(id=${booking.id})}" method="post" data-partial-submit>
+                        th:action="${listAction}" method="post" data-partial-submit>
                     <button class="staff-button" name="status" value="CONFIRMED" th:disabled="${!row.confirm.enabled}"
                         th:attr="aria-describedby=${'confirm-note-' + booking.id}">Xác nhận đặt bàn</button>
                     <small class="staff-action-reason" th:id="${'confirm-note-' + booking.id}"
                         th:hidden="${row.confirm.enabled or #strings.isEmpty(row.confirm.reason)}" th:text="${row.confirm.reason}"></small>
                   </form>
                   <form data-list-action="receive" th:hidden="${!row.receive.visible}"
-                        th:action="@{/staff/reservations/{id}/status(id=${booking.id})}" method="post" data-partial-submit>
+                        th:action="${listAction}" method="post" data-partial-submit>
                     <button class="staff-button is-outline" name="status" value="RECEIVE" th:disabled="${!row.receive.enabled}"
                         th:attr="aria-describedby=${'receive-note-' + booking.id},data-confirm=${row.receive.enabled and !#strings.isEmpty(row.receive.reason) ? row.receive.reason : null}">Nhận khách &amp; bàn</button>
                     <small class="staff-action-reason" th:id="${'receive-note-' + booking.id}"
@@ -137,9 +145,9 @@
           </table>
         </div>
         <nav class="staff-pagination" aria-label="Phân trang đặt bàn" th:if="${results.totalPages > 1}">
-          <a class="staff-link" th:if="${results.hasPrevious()}" th:href="@{${opsBase + '/reservations'}(date=${date},status=${status},q=${q},scope=${scope},page=${results.number - 1})}">Trang trước</a>
+          <a class="staff-link" th:if="${results.hasPrevious()}" th:href="@{${opsBase + '/reservations'}(date=${date},status=${status},q=${q},scope=${scope},page=${results.number - 1},sort=${reservationSort})}">Trang trước</a>
           <span th:text="${'Trang ' + (results.number + 1) + ' / ' + results.totalPages}"></span>
-          <a class="staff-link" th:if="${results.hasNext()}" th:href="@{${opsBase + '/reservations'}(date=${date},status=${status},q=${q},scope=${scope},page=${results.number + 1})}">Trang sau</a>
+          <a class="staff-link" th:if="${results.hasNext()}" th:href="@{${opsBase + '/reservations'}(date=${date},status=${status},q=${q},scope=${scope},page=${results.number + 1},sort=${reservationSort})}">Trang sau</a>
         </nav>
       </section>
       <section th:replace="~{staff/fragments/reservation-requests :: queue}"></section>
