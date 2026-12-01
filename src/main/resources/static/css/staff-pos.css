@@ -365,16 +365,26 @@ body.staff-page:has(> .staff-workspace-shell) > .staff-pos {
   .pos-dish-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .staff-pos .pos-jump { display: none; }
   @media (min-height: 640px) {
-    .pos-workspace.is-ordering { align-items: stretch; height: max(340px, calc(100dvh - var(--staff-topbar-size, 4rem) - 13rem)); }
-    .pos-detail:has(> .staff-notice) .pos-workspace.is-ordering {
-      height: max(340px, calc(100dvh - var(--staff-topbar-size, 4rem) - 16.5rem));
+    .pos-workspace.is-ordering {
+      --pos-menu-height: max(340px, calc(100dvh - var(--staff-topbar-size, 4rem) - 13rem));
     }
-    .pos-menu { display: flex; flex-direction: column; }
-    .pos-menu-filters { flex: none; }
+    .pos-detail:has(> .staff-notice) .pos-workspace.is-ordering {
+      --pos-menu-height: max(340px, calc(100dvh - var(--staff-topbar-size, 4rem) - 16.5rem));
+    }
+    .is-ordering .pos-menu { display: flex; flex-direction: column; max-block-size: var(--pos-menu-height); }
+    .is-ordering .pos-menu-filters { flex: none; }
     .pos-menu-scroll, .is-ordering .pos-ticket-scroll { min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
     .pos-menu-scroll { max-block-size: none; }
-    .staff-pos .is-ordering .pos-ticket { align-self: start; max-block-size: 100%; }
-    .is-ordering .pos-ticket-scroll { flex: 0 1 auto; }
+    .is-ordering .pos-ticket-scroll {
+      /* Keep a usable list even when the summary needs more room. Let the page grow if needed. */
+      max-block-size: max(16rem, calc(var(--pos-menu-height) - 18rem));
+    }
+  }
+  @media (max-height: 56rem) {
+    .is-ordering :is(.pos-ticket-heading, .pos-ticket-footer) { padding-block: 12px; }
+    .is-ordering .pos-line { gap: 4px; padding-block-end: 9px; }
+    .is-ordering .pos-line + .pos-line { padding-block-start: 9px; }
+    .is-ordering .pos-ticket-footer .pos-totals { gap: 4px; padding-block-end: 8px; }
   }
 }
 @media (hover: hover) {
