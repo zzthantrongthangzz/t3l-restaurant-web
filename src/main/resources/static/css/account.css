@@ -1,4 +1,4 @@
-.account-area, .booking-profile-dialog {
+.account-area {
   --account-ink: var(--text);
   --account-muted: var(--text-muted);
   --account-accent: var(--accent-text);
@@ -38,7 +38,7 @@
 }
 .account-preferences legend { padding: 0 5px; }
 .account-preferences label, .account-check { display: flex; align-items: start; gap: 9px; font-size: var(--text-label); }
-:is(.account-area, .booking-profile-dialog) input[type="checkbox"] { width: 17px; height: 17px; flex: 0 0 auto; margin: 3px 0 0; accent-color: var(--accent); }
+.account-area input[type="checkbox"] { width: 17px; height: 17px; flex: 0 0 auto; margin: 3px 0 0; accent-color: var(--accent); }
 
 .account-muted, .account-empty p { color: var(--account-muted); font-size: var(--text-compact); overflow-wrap: anywhere; }
 
@@ -441,11 +441,7 @@
 .account-area .account-invoice-collected :is(dt, dd) { color: var(--account-accent); font-weight: 650; }
 
 .account-area .preorder-page .account-heading,
-.account-area .preorder-page .preorder-panel,
 .account-area .preorder-page .preorder-picker { margin-block: 0; }
-.account-area .preorder-panel > * + * { margin-block-start: 8px; }
-.account-area .preorder-panel ul { margin-block-end: 0; padding-inline-start: 18px; }
-.account-area .preorder-panel article + article { border-block-start: 1px solid var(--border); padding-block-start: 8px; }
 
 @media (max-width: 860px) {
   .account-area .account-layout { grid-template-columns: minmax(0, 1fr); }
@@ -481,7 +477,6 @@
   .account-area :is(.account-button, input, select, textarea) { transition: none; }
 }
 
-
 .account-area.account-related { padding-block: clamp(24px, 4vw, 58px) clamp(46px, 6vw, 82px); }
 .account-area .account-related-return { margin-block-end: 10px; }
 .booking-history-amounts {
@@ -516,23 +511,20 @@
 .booking-history-order .booking-meal-list dt { color: var(--text-muted); }
 .booking-history-order .booking-meal-list dd { margin: 0; font-weight: 650; }
 .booking-history-voucher { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .35rem 1rem; font-size: var(--text-compact); }
-.account-area .lookup-result-heading { margin-block: 0 12px; }
-.account-area .lookup-result-heading .home-text-link { font-size: var(--text-compact); }
 .account-area .lookup-history { margin-top: 32px; }
 .account-area .lookup-history > h2 { margin-block: 6px 16px; }
-.account-area :is(.lookup-receipt, .lookup-policy, .lookup-history-card, .lookup-disclosure, .reservation-receipt, .receipt-aside, .receipt-deposit) {
+.account-area :is(.lookup-receipt, .lookup-history-card, .lookup-disclosure, .reservation-receipt, .receipt-aside, .receipt-deposit) {
   min-width: 0;
   overflow-wrap: anywhere;
   border: 1px solid var(--border);
   border-radius: 12px;
 }
-.account-area :is(.lookup-receipt, .lookup-policy, .lookup-history-card, .lookup-disclosure .booking-form, .reservation-receipt, .receipt-next) {
+.account-area :is(.lookup-receipt, .lookup-history-card, .lookup-disclosure .booking-form, .reservation-receipt, .receipt-next) {
   padding: var(--account-card-padding);
 }
 .account-area :is(.lookup-status, .receipt-status) { border-radius: 99px; }
 .account-area .lookup-disclosure summary { padding-inline: var(--account-card-padding); }
 .account-area .lookup-disclosure .booking-form { border-radius: 0 0 12px 12px; }
-.account-area .lookup-policy h2 { margin-top: 10px; }
 .account-area .receipt-intro { max-width: none; margin: 0 0 var(--account-gap); text-align: start; }
 .account-area .receipt-intro h1 {
   font: 500 clamp(2rem, 4vw, 3.3rem)/1.16 var(--font-sans);
@@ -544,13 +536,10 @@
 .account-area .receipt-symbol svg { width: 25px; height: 25px; }
 .account-area .receipt-photo { border-radius: 0 0 11px 11px; }
 .account-area .receipt-privacy { text-align: start; }
-.account-area .account-verification :is(.login-form, .login-notice, .login-home-link) { margin: 0; }
-.account-area .account-verification .login-field { max-width: 420px; }
 
 @media (min-width: 861px) and (max-width: 1090px) {
   .account-area :is(.lookup-result-grid, .receipt-layout) { grid-template-columns: minmax(0, 1fr); }
 }
-
 
 @media (max-width: 1280px) {
   html[data-js] .account-page .restaurant-header.menu-open .home-nav {

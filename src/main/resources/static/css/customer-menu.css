@@ -85,7 +85,6 @@
   .home-header:has(.customer-menu) .nav-toggle { margin-left: auto; }
 }
 @media (max-width: 800px) {
-  .customer-page .topbar:has(.customer-menu) .brand { flex: 1; min-width: 0; }
   .customer-page .topbar:has(.customer-menu) > nav { order: 1; width: 100%; }
 }
 @media (max-width: 480px) {

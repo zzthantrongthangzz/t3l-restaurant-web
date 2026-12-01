@@ -105,8 +105,10 @@ body { accent-color: var(--accent); }
 html[data-js] body .theme-toggle[hidden] { display: inline-grid !important; visibility: hidden; }
 [data-theme="dark"] .theme-toggle .theme-sun { display: block; }
 .theme-toggle svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; }
-.home .home-header, .home .home-header.is-scrolled, .home .home-header.menu-open,
-.home .home-header.nav-ready .home-nav, .home .home-footer {
+.home .home-header,
+.home .home-header.is-scrolled,
+.home .home-header.menu-open,
+.home .home-footer {
   background: var(--surface);
   color: var(--text);
   border-color: var(--border);
@@ -119,7 +121,7 @@ html[data-js] body .theme-toggle[hidden] { display: inline-grid !important; visi
 }
 .home .home-button:hover { background: var(--action-hover); }
 .home .home-button-outline { background: transparent; color: var(--accent-text) !important; }
-.home :is(.home-hero, .booking-banner, .about-hero, .contact-hero, .login-welcome) {
+.home :is(.home-hero, .about-hero) {
   --home-bronze: var(--photo-accent);
   color: var(--photo-text);
 }
@@ -132,85 +134,63 @@ html[data-js] body .theme-toggle[hidden] { display: inline-grid !important; visi
 }
 .home :is(.story-image, .space-gallery) figcaption { color: var(--photo-text); }
 .home .hero-content { padding-top: max(110px, 10vh); }
-.home :is(.booking-form, .booking-profile-dialog, .plan-booking-dialog) { color-scheme: inherit; background: var(--surface); color: var(--text); border-color: var(--border); }
-.home :is(.booking-form .home-eyebrow, .booking-form legend, .table-plan-heading h1, .plan-dialog-heading h2, .plan-table-card h2) { color: var(--text); }
-.home :is(.booking-form-heading > p, .booking-field label, .booking-field label small, .booking-hint,
-  .booking-duration-note, .booking-duration-note strong, .booking-consent, .booking-submit-note, #note-count,
-  .table-plan-heading p:not(.home-eyebrow), .table-plan-date label, .table-plan-legend, .table-plan-privacy,
-  .plan-table-meta, .plan-booking-fields label, .plan-form-hint, .plan-preorder-item small) { color: var(--text-muted); }
-.home :is(.booking-field input, .booking-field select, .booking-field textarea, .plan-booking-fields input,
-  .plan-booking-fields select, .plan-booking-fields textarea, .table-plan-date input, .table-plan-date select, .plan-dialog-close) {
+.home .booking-form { color-scheme: inherit; background: var(--surface); color: var(--text); border-color: var(--border); }
+.home :is(.booking-form .home-eyebrow, .booking-form legend, .plan-table-card h2) { color: var(--text); }
+.home :is(.booking-field label, .booking-field label small, #note-count) { color: var(--text-muted); }
+.home :is(.booking-field input, .booking-field select, .booking-field textarea) {
   background: var(--surface-muted); color: var(--text);
 }
-.home :is(.plan-preorder, .plan-preorder-item, .booking-form fieldset) { background-color: var(--surface); border-color: var(--border); }
-.home .table-plan-main { padding-top: min(5vw, 64px); }
-.home.table-plan-page .home-header { position: sticky; }
-.home .plan-form-error { color: var(--error); }
-.home .plan-preorder { max-height: none; overflow: visible; }
-.home .plan-preorder-list { max-height: 12rem; overflow-y: auto; }
-.home :is(.plan-consent, .plan-preorder legend small, .plan-preorder > p, .plan-form-hint) { color: var(--text-muted); }
-.home :is(.plan-preorder legend, .plan-preorder-item span) { color: var(--text); }
-.home .plan-preorder-item b { color: var(--accent-text); }
-.home :is(.plan-preorder-item input, .plan-consent input) { accent-color: var(--accent); }
-.home .plan-booking-form > .home-button + .home-button { margin-top: 10px; }
+.home .booking-form fieldset { background-color: var(--surface); border-color: var(--border); }
 .home :is(.login-panel, .lookup-form, .lookup-receipt, .lookup-history-card, .reservation-receipt, .about-philosophy, .about-invitation) {
   color-scheme: inherit; background: var(--surface); color: var(--text); border-color: var(--border);
 }
-.home :is(.login-field input, .receipt-deposit-form input),
-.home .booking-profile-dialog .account-field :is(input, textarea, select) {
+.home :is(.login-field input, .receipt-deposit-form input) {
   background: var(--surface-muted); color: var(--text);
 }
 .home .login-field input:autofill { box-shadow: 0 0 0 100px var(--surface-muted) inset; }
-.home :is(.login-panel-heading > p:last-child, .login-alternative, .auth-help, .login-guest p, .login-account-link, .register-hint,
+.home :is(.login-panel-heading > p:last-child, .login-alternative, .auth-help, .login-account-link, .register-hint,
   .lookup-security-note, .lookup-details dt, .lookup-history-date, .lookup-history-schedule span, .lookup-history-schedule small,
-  .receipt-code p, .receipt-details dt, .receipt-details dd small, .receipt-area-note, .receipt-refresh-note, .receipt-steps p,
+  .receipt-code p, .receipt-details dt, .receipt-details dd small, .receipt-refresh-note, .receipt-steps p,
   .about-philosophy-copy > p:not(.home-eyebrow), .about-principles p, .contact-form > p:not(.home-eyebrow)) { color: var(--text-muted); }
 .home .about-gallery-grid figcaption { color: var(--photo-text); }
 .home :is(.receipt-details dd, .receipt-steps li, .lookup-disclosure summary, .contact-details address, .about-story-copy .about-lead) { color: var(--text); }
-.home :is(.login-account-link a, .login-guest a, .login-password-toggle, .receipt-code strong, .receipt-heading .home-eyebrow,
+.home :is(.login-account-link a, .login-password-toggle, .receipt-code strong, .receipt-heading .home-eyebrow,
   .reservation-receipt .home-text-link, .lookup-form .home-eyebrow, .lookup-receipt .home-text-link,
-  .lookup-history-schedule strong, .lookup-policy > p strong, .about-philosophy h2 em, .about-philosophy .home-text-link,
+  .lookup-history-schedule strong, .about-philosophy h2 em, .about-philosophy .home-text-link,
   .about-philosophy .home-eyebrow, .contact-details dt, .contact-form > p a) { color: var(--accent-text); }
 .home .login-home-link { color: var(--text-muted) !important; }
 .home .login-field input::placeholder { color: var(--text-muted); }
 .home :is(.lookup-alert.is-error, .login-notice-error, .booking-field-error, .contact-form .field-error) { color: var(--error); }
 .home .receipt-steps .step-current > span { background: var(--action); color: var(--on-action); }
-.home .booking-consent a { color: var(--accent-text); }
-.home .booking-profile-dialog .account-field :is(input, textarea, select):disabled {
-  color: var(--text); background: var(--surface-muted); border-color: var(--border);
-}
 
-.staff-page :is(.admin-sidebar, .staff-header),
+.staff-page .admin-sidebar,
 .customer-page :is(.topbar, .faq-item) {
   background-color: var(--surface);
   border-color: var(--border);
   color: var(--text);
 }
-.staff-page :is(.staff-brand, .staff-brand-mark, .staff-signout, .admin-navigation a, .staff-nav a,
+.staff-page :is(.staff-brand, .staff-brand-mark, .staff-signout, .admin-navigation a,
   .plan-table-card h2, .plan-table-card h3, .plan-table-customer strong) { color: var(--text); }
-.staff-page :is(.staff-brand small, .staff-user, .admin-nav-label, .plan-table-meta, .plan-table-customer) { color: var(--text-muted); }
+.staff-page :is(.staff-brand small, .plan-table-customer) { color: var(--text-muted); }
 .staff-page :is(.admin-nav-actions, .staff-signout, .plan-table-customer) { border-color: var(--border); }
-.staff-page :is(.admin-navigation a:hover, .admin-navigation a[aria-current="page"], .admin-segments a[aria-current="page"], .staff-nav a:hover,
+.staff-page :is(.admin-navigation a:hover, .admin-navigation a[aria-current="page"], .admin-segments a[aria-current="page"],
   .staff-task-link, .staff-signout:hover) { background: var(--accent-wash); color: var(--accent-text); }
 .staff-page .staff-button:not(.is-outline, .is-danger) { background: var(--action); border-color: var(--action); color: var(--on-action); }
 .staff-page .staff-button:not(.is-outline, .is-danger):enabled:hover,
 .staff-page a.staff-button:not(.is-outline, .is-danger):hover { background: var(--action-hover); }
 .customer-page .button { background: var(--action); color: var(--on-action); }
 
-
 /* Shared palette for panels and controls with older page-specific styles. */
-.home :is(.auth-option:disabled, .receipt-aside, .lookup-policy,
-  .lookup-disclosure) {
+.home :is(.auth-option:disabled, .receipt-aside, .lookup-disclosure) {
   background: var(--surface); color: var(--text); border-color: var(--border);
 }
 .home .contact-form-error { color: var(--error); }
 .home .contact-map { background: var(--surface-muted); }
 .home.confirmation-page { background: var(--page); }
 .staff-page :is(a.staff-metric:hover, .staff-button.is-outline:hover) { background: var(--accent-wash); border-color: var(--border); }
-.staff-page :is(.admin-navigation a, .staff-nav a)[aria-current="page"] {
+.staff-page .admin-navigation a[aria-current="page"] {
   background: var(--accent-wash); color: var(--accent-text);
-  box-shadow: inset 0 -2px var(--accent);
+  box-shadow: inset 3px 0 var(--accent);
 }
-.staff-page .admin-navigation a[aria-current="page"] { box-shadow: inset 3px 0 var(--accent); }
 .staff-page :is(.admin-segments a, .admin-navigation a)[aria-current="page"] { border-color: var(--accent); }
 .staff-page .staff-request-review .button { background: var(--action); color: var(--on-action); }

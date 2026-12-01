@@ -40,14 +40,6 @@ public class SmsOtpService {
     return digits.matches("0[35789][0-9]{8}") ? digits : null;
   }
 
-  public boolean available(HttpServletRequest request) {
-    return sender.live() || sender.local(request);
-  }
-
-  public boolean canLinkPhone() {
-    return sender.live();
-  }
-
   public Issue issue(HttpServletRequest request, Long accountId, String input, String returnTo) {
     String phone = normalizePhone(input);
     if (phone == null) throw new OtpException("Vui lòng nhập số di động Việt Nam hợp lệ.");

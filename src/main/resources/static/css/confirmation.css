@@ -29,7 +29,6 @@
 .receipt-details dd small { display: block; font-size: var(--text-caption); color: var(--text-muted); margin-top: 5px; }
 .receipt-note { grid-column: 1 / -1; padding-top: 24px; border-top: 1px solid var(--border); }
 .receipt-note dd { white-space: pre-wrap; line-height: 1.9; }
-.receipt-area-note { font-size: var(--text-caption); color: var(--text-muted); margin-top: 19px !important; }
 .receipt-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 18px 24px; border-top: 1px solid var(--border); padding-top: 26px; margin-top: 28px; }
 .reservation-receipt .home-text-link { color: var(--accent-text); border-color: var(--border); gap: 17px; }
 .receipt-actions .home-button { gap: 22px; padding-inline: 22px; }

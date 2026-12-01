@@ -137,10 +137,6 @@ public class PaymentIntent {
     return REVIEW_REQUIRED.equals(status) && AMOUNT_MISMATCH.equals(reviewReason);
   }
 
-  public void markExpired() {
-    if (PENDING.equals(status)) status = EXPIRED;
-  }
-
   public void close() {
     if (PENDING.equals(status) || EXPIRED.equals(status) || REVIEW_REQUIRED.equals(status)) status = CLOSED;
   }

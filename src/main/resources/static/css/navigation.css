@@ -2,7 +2,6 @@
 .restaurant-header-actions { display: flex; align-items: center; gap: 8px; }
 .home .home-header.restaurant-header { min-height: 82px; }
 .home .restaurant-header { padding-inline: clamp(18px, 2.5vw, 48px); }
-.home.table-plan-page .home-header.restaurant-header { position: sticky; }
 .restaurant-header .home-nav { gap: 6px; }
 .restaurant-header .home-nav > a:not(.home-button),
 .restaurant-header-actions .restaurant-login-link {
@@ -29,7 +28,6 @@
 .sidebar-signout:hover { background: var(--accent-wash); color: var(--accent-text); }
 .sidebar-signout .customer-icon, .customer-menu .customer-chevron { color: var(--accent); }
 .restaurant-mobile-account { display: none; padding: 10px 10px 4px; border-top: 1px solid var(--border); }
-.staff-user .sidebar-employee { flex: 1 1 auto; }
 .restaurant-header-actions .customer-menu summary .sidebar-account-label { max-width: 130px; }
 .restaurant-header-actions .customer-avatar { flex: 0 0 34px; width: 34px; height: 34px; }
 

@@ -3,14 +3,6 @@
 .login-background, .login-shade { position: absolute; inset: 0; height: 100%; z-index: -2; }
 .login-background { object-position: center 58%; }
 .login-shade { z-index: -1; background: linear-gradient(90deg, color-mix(in srgb, var(--photo-shade) 66%, transparent), color-mix(in srgb, var(--photo-shade) 26%, transparent) 48%, color-mix(in srgb, var(--photo-shade) 74%, transparent)), linear-gradient(0deg, var(--photo-shade) 0%, color-mix(in srgb, var(--photo-shade) 7%, transparent) 35%, color-mix(in srgb, var(--photo-shade) 27%, transparent) 80%, color-mix(in srgb, var(--photo-shade) 75%, transparent)); }
-.login-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 450px); align-items: center; gap: 9%; }
-.login-welcome { padding-block: 46px; }
-.login-welcome .home-eyebrow { display: flex; align-items: center; gap: 16px; color: var(--photo-accent); letter-spacing: 3.5px; }
-.login-welcome .home-eyebrow > span { width: 34px; height: 1px; background: currentColor; }
-.login-welcome h2 { font-size: clamp(44px, 4.8vw, 72px); line-height: 1.23; letter-spacing: -1.8px; margin-top: 28px; }
-.login-welcome h2 em { color: var(--photo-accent); }
-.login-welcome > p:not(.home-eyebrow) { color: var(--photo-muted); font-size: var(--text-body); line-height: 2; }
-.login-welcome .home-text-link { margin-top: 30px; border-color: var(--photo-accent); }
 .login-panel { min-width: 0; padding: 42px 42px 30px; border: 1px solid var(--border); border-top: 2px solid var(--home-bronze); background: var(--surface); box-shadow: var(--shadow-overlay); animation: login-enter .6s ease-out both; }
 .login-panel-heading .home-eyebrow { letter-spacing: 2.8px; }
 .login-panel h1 { margin-top: 16px; font-size: 43px; line-height: 1.18; letter-spacing: -.7px; }
@@ -56,15 +48,10 @@
 .auth-card .login-home-link { text-decoration: underline; text-underline-offset: 4px; }
 .login-home-link { display: flex; justify-content: center; align-items: center; gap: 13px; min-height: var(--control-height); margin-top: 14px; color: var(--text-muted) !important; font-size: var(--text-label); transition: color .2s; }
 .login-home-link:hover { color: var(--home-bronze) !important; }
-.login-guest { border-top: 1px solid var(--home-line); padding-top: 21px; margin-top: 13px; text-align: center; font-size: var(--text-label); }
-.login-guest p { color: var(--text-muted); margin-bottom: 5px; }
-.login-guest a { color: var(--accent-text); display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 32px; }
-.login-guest a:hover { text-decoration: underline; text-underline-offset: 5px; }
 .login-notice { padding: 13px 15px; margin-top: 24px; border: 1px solid; font-size: var(--text-body); line-height: 1.8; }
 .login-notice strong { display: block; font-weight: 500; margin-bottom: 3px; }
 .login-notice-error { background: var(--error-wash); color: var(--error); border-color: var(--error-border); }
 .login-notice-success { background: var(--success-wash); color: var(--success); border-color: var(--success-border); }
-.login-photo-note { position: absolute; bottom: 22px; left: 4%; color: var(--photo-muted); font-size: var(--text-caption); letter-spacing: .2px; }
 @keyframes login-enter { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
 .login-account-link { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 5px 7px; margin-top: 20px !important; font-size: var(--text-label); color: var(--text-muted); }
 .login-account-link a { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; color: var(--accent-text); }
@@ -72,30 +59,19 @@
 .register-hint { margin-top: 7px !important; font-size: var(--text-caption); color: var(--text-muted); line-height: 1.8; }
 .register-error { display: block; margin-top: 7px; font-size: var(--text-label); line-height: 1.8; color: var(--error); overflow-wrap: anywhere; }
 @media (max-width: 1100px) {
-  .login-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 410px); gap: 6%; }
   .login-panel { padding-inline: 32px; }
-  .login-welcome h2 { font-size: clamp(38px, 4.8vw, 54px); }
 }
 @media (max-width: 860px) {
   .login-scene { min-height: 0; padding-block: 147px 65px; }
-  .login-grid { grid-template-columns: 1fr; gap: 34px; max-width: 540px; }
-  .login-welcome { padding: 0; }
-  .login-welcome h2 { font-size: 43px; margin-top: 19px; }
-  .login-welcome .gold-rule { margin-block: 20px; }
-  .login-welcome .home-text-link { margin-top: 14px; }
   .login-panel { padding: 34px 36px 25px; }
   .login-background { object-position: 42% center; }
   .login-shade { background: linear-gradient(180deg, color-mix(in srgb, var(--photo-shade) 60%, transparent), color-mix(in srgb, var(--photo-shade) 55%, transparent) 35%, color-mix(in srgb, var(--photo-shade) 95%, transparent)), linear-gradient(90deg, color-mix(in srgb, var(--photo-shade) 33%, transparent), color-mix(in srgb, var(--photo-shade) 13%, transparent)); }
 }
 @media (max-width: 480px) {
   .login-scene { padding-top: 123px; }
-  .login-grid { gap: 28px; }
-  .login-welcome h2 { font-size: clamp(33px, 9.6vw, 43px); letter-spacing: -.9px; }
-  .login-welcome .home-eyebrow { letter-spacing: 2.6px; }
   .login-panel { padding: 28px 23px 22px; }
   .login-panel h1 { font-size: 38px; }
 
-  .login-photo-note { left: 20px; }
 }
 
 .sign-in-scene {

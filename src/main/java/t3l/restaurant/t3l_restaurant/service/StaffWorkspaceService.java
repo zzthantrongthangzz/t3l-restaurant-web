@@ -286,30 +286,6 @@ public class StaffWorkspaceService {
   private boolean sameBooking(Reservation booking, Reservation other) {
     return other != null && Objects.equals(booking.getId(), other.getId());
   }
-  @Transactional(readOnly = true)
-  public Page<Reservation> search(LocalDate date, String status, String name, String phone, String code, int page) {
-    var nameLike = like(name.toLowerCase(Locale.ROOT));
-    var phoneLike = like(ReservationManagementService.canonicalPhone(phone));
-    var codeLike = like(code.toUpperCase(Locale.ROOT));
-    Specification<Reservation> spec = (root, query, cb) -> {
-      List<Predicate> conditions = new ArrayList<>();
-      if (date != null) conditions.add(cb.equal(root.get("reservationDate"), date));
-      if (STATUSES.contains(status)) conditions.add(cb.equal(root.get("status"), status));
-      if (!name.isEmpty()) conditions.add(cb.like(cb.lower(root.get("guestName")), nameLike, '!'));
-      if (!phone.isEmpty()) {
-        var digits = cb.function("regexp_replace", String.class, root.get("guestPhone"), cb.literal("[^0-9]"), cb.literal(""));
-        var canonical = cb.<String>selectCase().when(cb.and(cb.like(digits, "84%"), cb.equal(cb.length(digits), 11)),
-            cb.concat("0", cb.substring(digits, 3))).otherwise(digits);
-        // An invalid filter should return no matches instead of displaying all contact numbers.
-        conditions.add(phoneLike.equals("%%") ? cb.disjunction() : cb.like(canonical, phoneLike, '!'));
-      }
-      if (!code.isEmpty()) conditions.add(cb.like(cb.upper(root.get("code")), codeLike, '!'));
-      return cb.and(conditions.toArray(Predicate[]::new));
-    };
-    var sort = date == null ? Sort.by(Sort.Direction.DESC, "reservationDate", "reservationTime", "id")
-        : Sort.by("reservationTime", "id");
-    return reservations.findAll(spec, PageRequest.of(Math.max(page, 0), 20, sort));
-  }
 
   @Transactional(readOnly = true)
   public Page<Reservation> searchQuick(LocalDate date, String status, String query, int page,

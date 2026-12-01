@@ -36,13 +36,11 @@ body.home { margin: 0; background: var(--home-bg); color: var(--home-cream); fon
 .home-brand-mark > span { color: var(--home-bronze); }
 .home-brand-name { margin-top: 9px; font-size: .625rem; letter-spacing: 3.8px; padding-left: 3px; }
 .home-nav { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px clamp(12px, 1.6vw, 26px); font-size: var(--text-compact); }
-.home-nav > a:not(.home-button), .logout-link { position: relative; padding-block: 12px; white-space: nowrap; }
+.home-nav > a:not(.home-button) { position: relative; padding-block: 12px; white-space: nowrap; }
 .home-nav > a:not(.home-button)::after { content: ""; position: absolute; left: 0; right: 0; bottom: 4px; height: 1px; background: var(--home-bronze); transform: scaleX(0); transform-origin: left; transition: transform .25s; }
 .home-nav > a:hover::after, .home-nav > a.is-current::after { transform: scaleX(1); }
-.home-nav > a:hover, .home-nav .is-current, .logout-link:hover { color: var(--home-bronze); }
+.home-nav > a:hover, .home-nav .is-current { color: var(--home-bronze); }
 .home-nav form { margin: 0; }
-.logout-link { background: none; border: 0; color: inherit; }
-.home-nav .nav-booking { min-height: var(--control-height); padding: 8px 16px; gap: 14px; white-space: nowrap; }
 .nav-toggle { display: none; }
 .home-hero { min-height: max(760px, 100svh); position: relative; display: flex; flex-direction: column; justify-content: center; isolation: isolate; }
 .hero-background, .hero-shade { position: absolute; inset: 0; height: 100%; z-index: -2; }

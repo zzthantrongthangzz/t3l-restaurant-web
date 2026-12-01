@@ -35,8 +35,6 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, Long> 
       """, nativeQuery = true)
   long countLegacyPhoneMatches(@Param("national") String national, @Param("international") String international);
 
-  boolean existsByUsername(String username);
-
   boolean existsByUsernameIgnoreCase(String username);
 
   boolean existsByEmailIgnoreCase(String email);
