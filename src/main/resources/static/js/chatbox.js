@@ -260,6 +260,7 @@
   async function send(message, choice) {
     if (pending || !message.trim()) return;
     pending = true;
+    if (!choice && input.value.trim() === message) input.value = '';
     const submit = form.querySelector('[type=submit]');
     const controls = log.querySelectorAll('.t3l-chat-draft, .t3l-chat-choice');
     submit.disabled = true;
@@ -277,13 +278,12 @@
         return;
       }
       log.querySelectorAll('.t3l-chat-draft, .t3l-chat-choice').forEach(button => button.remove());
-      input.value = '';
       suggestions.hidden = true;
       notice('');
       render(reply);
     } catch (error) {
       bubble?.remove();
-      if (!choice) input.value = message;
+      if (!choice && !input.value) input.value = message;
       notice(error.message, () => send(message, choice));
     } finally {
       pending = false;
