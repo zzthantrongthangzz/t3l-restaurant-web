@@ -34,8 +34,12 @@ public class DepositPolicy {
   }
 
   public BigDecimal minimum(RestaurantTable table) {
-    if (table.getKind() == TableKind.VIP) return BigDecimal.valueOf(500_000);
-    return table.getKind() == TableKind.LARGE ? BigDecimal.valueOf(300_000) : BigDecimal.ZERO;
+    return minimum(table.getKind());
+  }
+
+  public BigDecimal minimum(TableKind kind) {
+    if (kind == TableKind.VIP) return BigDecimal.valueOf(500_000);
+    return kind == TableKind.LARGE ? BigDecimal.valueOf(300_000) : BigDecimal.ZERO;
   }
 
   public BigDecimal required(RestaurantTable table, BigDecimal preorderTotal) {

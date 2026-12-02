@@ -11,8 +11,8 @@
     <th:block th:replace="~{staff/fragments/shell :: workspaceAssets}"></th:block>
     <link rel="stylesheet" th:href="@{/css/table-plan.css(v=table-commands)}" />
     <link rel="stylesheet" th:if="${dashboard != null}" th:href="@{/css/staff-dashboard.css}" />
-    <link rel="stylesheet" th:if="${staffPos == true}" th:href="@{/css/staff-pos.css}" />
-    <script data-page-script defer th:src="@{/js/staff.js}"></script>
+    <link rel="stylesheet" th:if="${staffPos == true}" th:href="@{/css/staff-pos.css(v=cash-refund)}" />
+    <script data-page-script defer th:src="@{/js/staff.js(v=receive-actions)}"></script>
     <th:block th:replace="~{web/fragments/theme :: assets}"></th:block>
   </head>
   <th:block th:fragment="workspaceAssets">
@@ -22,7 +22,7 @@
         if (saved === 'compact' || saved === 'expanded') document.documentElement.dataset.staffSidebar = saved;
       } catch {}
     </script>
-    <link rel="stylesheet" th:href="@{/css/staff.css(v=4)}" />
+    <link rel="stylesheet" th:href="@{/css/staff.css(v=shift-reconcile)}" />
     <link rel="stylesheet" th:href="@{/css/staff-workspace.css}" />
     <script data-page-script defer th:src="@{/js/staff-workspace.js}"></script>
     <script data-page-script defer th:src="@{/js/staff-pending-bookings.js(v=2)}"></script>

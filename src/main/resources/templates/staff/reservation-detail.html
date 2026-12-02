@@ -16,7 +16,8 @@
           </div>
           <div class="staff-actions">
             <a th:if="${order != null or actions.complete}" class="staff-button is-outline"
-               th:href="@{${opsBase + '/orders/{id}'}(id=${booking.id})}">Đơn &amp; hóa đơn</a>
+               th:href="@{${opsBase + '/orders/{id}'}(id=${booking.id})}"
+               th:text="${actions.complete ? 'Gọi món &amp; thanh toán' : 'Đơn &amp; hóa đơn'}"></a>
             <a th:if="${canAddMenuItems and booking.openBooking}" class="staff-button" th:href="@{/menu(booking=${booking.code})}"
                th:text="${order != null and order.hasItems() ? 'Gọi thêm món' : 'Đặt kèm món'}"></a>
           </div>
@@ -31,6 +32,7 @@
               <div><dt>Ghi nhận đặt bàn lúc</dt><dd th:text="${#temporals.format(booking.createdAt, 'dd/MM/yyyy · HH:mm')}"></dd></div>
               <div><dt>Giờ sử dụng đã đặt</dt><dd th:text="${#temporals.format(booking.startsAt, 'dd/MM/yyyy · HH:mm')}"></dd></div>
               <div><dt>Số khách</dt><dd th:text="${booking.guestCount}"></dd></div>
+              <div th:if="${booking.tablePreferenceLabel != null}"><dt>Loại bàn mong muốn</dt><dd th:text="${booking.tablePreferenceLabel}"></dd></div>
               <div><dt>Bàn</dt><dd th:text="${booking.table == null ? 'Chưa phân bàn' : booking.table.code + ' · ' + booking.table.kind.label + ' · ' + booking.table.capacity + ' chỗ'}"></dd></div>
               <div><dt>Số điện thoại</dt><dd th:text="${#strings.isEmpty(booking.guestPhone) ? 'Chưa cung cấp' : booking.guestPhone}"></dd></div>
               <div th:if="${!#strings.isEmpty(booking.guestEmail)}"><dt>Email</dt><dd th:text="${booking.guestEmail}"></dd></div>
@@ -85,34 +87,41 @@
                   <button class="staff-button is-danger" type="submit" name="received" value="false" formnovalidate>Từ chối mã giao dịch</button>
                 </div>
               </form>
-              <form class="staff-form" th:if="${booking.depositStatus == 'REFUND_PENDING'}"
-                  th:action="@{${opsBase + '/reservations/{id}/deposit/refund'}(id=${booking.id})}" method="post">
-                <div class="staff-form-grid staff-refund-fields">
-                  <label class="staff-field">Số tiền đã chuyển hoàn
-                    <input type="number" name="amount" min="1" step="1" required />
-                    <small th:text="${'Chờ hoàn ' + #numbers.formatInteger(booking.refundRemaining,1,'POINT') + ' đ'}"></small>
-                  </label>
-                  <label class="staff-field">Mã giao dịch hoàn tiền <input name="reference" minlength="4" maxlength="80" required /></label>
-                </div>
-                <div class="staff-actions">
-                  <button class="staff-button" type="submit">Ghi nhận đã hoàn tiền</button>
-                </div>
-              </form>
+              <th:block th:if="${booking.depositStatus == 'REFUND_PENDING'}">
+                <p th:text="${'Chờ hoàn ' + #numbers.formatInteger(booking.refundRemaining,1,'POINT') + ' đ'}"></p>
+                <a class="staff-button is-outline" th:if="${posRefundPending}"
+                   th:href="@{${opsBase + '/orders/{id}'}(id=${booking.id})} + '#pos-refund-title'">Hoàn cọc dư tại POS</a>
+                <form class="staff-actions" th:unless="${posRefundPending}"
+                      th:action="@{${opsBase + '/reservations/{id}/deposit/refund'}(id=${booking.id})}" method="post">
+                  <button class="staff-button" type="submit">Đã hoàn tiền cọc</button>
+                </form>
+              </th:block>
             </section>
             <section th:replace="~{staff/fragments/sepay-review :: reviews(${sepayReviews}, ${booking.id}, 'DEPOSIT')}"></section>
-            <form class="staff-actions" th:if="${actions.confirm or actions.cancel or actions.receive or actions.complete or actions.noShow}"
-                th:action="@{${opsBase + '/reservations/{id}/status'}(id=${booking.id})}" method="post" data-partial-submit>
-              <input type="hidden" name="from" value="detail" />
-              <button class="staff-button" th:if="${actions.confirm}" th:disabled="${!actions.confirmEnabled}" th:title="${actions.confirmReason}" name="status" value="CONFIRMED">Xác nhận đặt bàn</button>
-              <button class="staff-button" th:if="${actions.receive}" th:disabled="${!actions.receiveEnabled}"
-                      th:title="${actions.receiveEnabled ? null : actions.receiveReason}" name="status" value="RECEIVE"
-                      th:attr="data-confirm=${actions.receiveEnabled and !#strings.isEmpty(actions.receiveReason) ? actions.receiveReason : null}">Nhận bàn chờ</button>
-              <button class="staff-button is-outline" th:if="${actions.complete}" name="status" value="COMPLETED"
-                  th:disabled="${order != null and order.status != 'PAID' and (order.status != 'DRAFT' or order.hasItems())}">Kết thúc phục vụ</button>
-              <button class="staff-button is-danger" th:if="${actions.noShow}" name="status" value="NO_SHOW" data-confirm="Đánh dấu khách không đến và giải phóng bàn?" type="submit">Khách không đến</button>
-              <button class="staff-button is-danger" th:if="${actions.cancel}" name="status" value="CANCELLED" data-confirm="Xác nhận từ chối hoặc hủy lượt đặt bàn này?" type="submit"
-                  th:text="${booking.status == 'PENDING_CONFIRMATION' ? 'Từ chối' : 'Hủy đặt bàn'}"></button>
-            </form>
+            <div class="staff-actions" th:if="${actions.confirm or actions.cancel or actions.receive or actions.complete or actions.noShow}"
+                th:with="statusAction=@{${opsBase + '/reservations/{id}/status'}(id=${booking.id})}">
+              <form th:if="${actions.confirm}" th:action="${statusAction}" method="post" data-partial-submit>
+                <input type="hidden" name="from" value="detail" />
+                <input type="hidden" name="status" value="CONFIRMED" />
+                <button class="staff-button" type="submit" th:disabled="${!actions.confirmEnabled}" th:title="${actions.confirmReason}">Xác nhận đặt bàn</button>
+              </form>
+              <form th:if="${actions.receive}" th:action="${statusAction}" method="post" data-partial-submit>
+                <input type="hidden" name="from" value="detail" />
+                <input type="hidden" name="status" value="RECEIVE" />
+                <button class="staff-button" type="submit" data-reservation-receive th:disabled="${!actions.receiveEnabled}"
+                        th:title="${actions.receiveEnabled ? null : actions.receiveReason}"
+                        th:attr="data-confirm=${actions.receiveEnabled and !#strings.isEmpty(actions.receiveReason) ? actions.receiveReason : null}">Nhận bàn chờ</button>
+              </form>
+              <form class="staff-actions" th:if="${actions.cancel or actions.complete or actions.noShow}"
+                  th:action="${statusAction}" method="post" data-partial-submit>
+                <input type="hidden" name="from" value="detail" />
+                <button class="staff-button is-outline" th:if="${actions.complete}" name="status" value="COMPLETED"
+                    th:disabled="${order != null and order.status != 'PAID' and (order.status != 'DRAFT' or order.hasItems())}">Kết thúc phục vụ</button>
+                <button class="staff-button is-danger" th:if="${actions.noShow}" name="status" value="NO_SHOW" data-confirm="Đánh dấu khách không đến và giải phóng bàn?" type="submit">Khách không đến</button>
+                <button class="staff-button is-danger" th:if="${actions.cancel}" name="status" value="CANCELLED" data-confirm="Xác nhận từ chối hoặc hủy lượt đặt bàn này?" type="submit"
+                    th:text="${booking.status == 'PENDING_CONFIRMATION' ? 'Từ chối' : 'Hủy đặt bàn'}"></button>
+              </form>
+            </div>
           </section>
           <div class="staff-actions" th:if="${actions.moveTable}">
             <button class="staff-button is-outline" type="button" data-open-move-table>Chuyển bàn</button>

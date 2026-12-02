@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import t3l.restaurant.t3l_restaurant.entity.DiningOrder;
 import t3l.restaurant.t3l_restaurant.entity.DiningPayment;
 import t3l.restaurant.t3l_restaurant.entity.PaymentIntent;
+import t3l.restaurant.t3l_restaurant.entity.Reservation;
 import t3l.restaurant.t3l_restaurant.entity.ReservationEmail;
 import t3l.restaurant.t3l_restaurant.entity.StaffShift;
 import t3l.restaurant.t3l_restaurant.repository.DiningPaymentRepository;
@@ -40,5 +41,10 @@ class DiningOrderSettlement {
       emails.enqueue(booking, ReservationEmail.Kind.DEPOSIT_APPLIED, null,
           "Đã khấu trừ " + applied.toPlainString() + " đ, thu thêm " + balance.toPlainString() + " đ.");
     }
+  }
+
+  void refundExcess(DiningPayment payment, Reservation booking, StaffShift shift, BigDecimal amount, String actor, LocalDateTime now) {
+    payment.recordCashRefund(shift, amount, actor, now);
+    bookings.completeDepositRefund(booking, amount, actor, true);
   }
 }

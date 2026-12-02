@@ -25,8 +25,9 @@ window.t3lPage.register(({ signal, state }) => {
   const cart = panels[1].querySelector('.checkout-cart');
   const reviewTotal = form.querySelector('[data-booking-review-total]');
   const detailsInputs = [...panels[0].querySelectorAll('input, select, textarea')];
-  const { date, time, guests } = form.elements;
+  const { date, time, guests, preferredKind } = form.elements;
   const timeHint = form.querySelector('#booking-time-hint');
+  const availability = form.querySelector('#booking-availability');
   const defaultTimeHint = timeHint.textContent;
   const restaurantClock = new Intl.DateTimeFormat('en-GB', {
     timeZone: form.dataset.zone, year: 'numeric', month: '2-digit', day: '2-digit',
@@ -43,7 +44,10 @@ window.t3lPage.register(({ signal, state }) => {
 
   if (saved) {
     for (const input of [...detailsInputs, kitchenNote, code].filter(Boolean)) {
-      input.value = saved.values[input.name] ?? input.value;
+      const value = saved.values[input.name];
+      if (input.type === 'checkbox') {
+        if (typeof value === 'boolean') input.checked = value;
+      } else input.value = value ?? input.value;
     }
     consent.checked = saved.consent;
   }
@@ -88,6 +92,7 @@ window.t3lPage.register(({ signal, state }) => {
       const field = output.dataset.bookingCopy;
       if (field === 'date') output.textContent = value.split('-').reverse().join('/');
       else if (field === 'guests') output.textContent = `${value} khách`;
+      else if (field === 'preferredKind') output.textContent = preferredKind.checked ? 'Phòng VIP' : 'Tự động xếp bàn';
       else output.textContent = value;
       const optional = output.closest('[data-booking-optional]');
       if (optional) optional.hidden = !value;
@@ -99,13 +104,16 @@ window.t3lPage.register(({ signal, state }) => {
     quoteRequest?.abort();
   }
 
-  async function requestQuote(voucherCode, request) {
+  async function requestQuote(voucherCode, request, includeCart = true) {
     const body = new URLSearchParams();
-    for (const input of quantities.children) {
-      if (!input.disabled) body.set(input.name, input.value);
+    if (includeCart) {
+      for (const input of quantities.children) {
+        if (!input.disabled) body.set(input.name, input.value);
+      }
     }
     for (const input of [date, time, guests]) body.set(input.name, input.value);
-    if (expectedDeposit && form.elements.draft) body.set('draft', form.elements.draft.value);
+    body.set(preferredKind.name, preferredKind.checked ? preferredKind.value : '');
+    if (form.elements.draft) body.set('draft', form.elements.draft.value);
     if (voucherCode) body.set('voucherCode', voucherCode);
     const csrf = form.elements._csrf;
     if (csrf) body.set(csrf.name, csrf.value);
@@ -233,8 +241,31 @@ window.t3lPage.register(({ signal, state }) => {
     guests.setCustomValidity(malformed ? 'Số khách phải là số nguyên hợp lệ.' : '');
   }
 
-  function advance(step, skip = false) {
+  async function advance(step, skip = false) {
     if (submitting || (step > current && !validateDetails())) return;
+    if (current === 1 && step === 2) {
+      stopQuote();
+      const request = new AbortController();
+      quoteRequest = request;
+      availability.removeAttribute('data-invalid');
+      availability.textContent = 'Đang kiểm tra bàn trống…';
+      try {
+        const { ok, result } = await requestQuote('', request, false);
+        if (request.signal.aborted) return;
+        if (!ok) {
+          if (result.field === 'preferredKind') preferredKind.setAttribute('aria-invalid', 'true');
+          availability.setAttribute('data-invalid', '');
+          availability.textContent = result.message || 'Chưa thể kiểm tra bàn trống. Vui lòng thử lại.';
+          return;
+        }
+      } catch {
+        if (request.signal.aborted) return;
+        availability.setAttribute('data-invalid', '');
+        availability.textContent = 'Chưa thể kiểm tra bàn trống. Vui lòng thử lại.';
+        return;
+      }
+      availability.textContent = '';
+    }
     if (step === 3) skipCart = skip && quantities.childElementCount > 0;
     showStep(step);
   }
@@ -255,6 +286,14 @@ window.t3lPage.register(({ signal, state }) => {
   date.addEventListener('change', updateTimeSlots);
   time.addEventListener('focus', updateTimeSlots);
   guests.addEventListener('input', validateGuestCount);
+  for (const input of [date, time, guests, preferredKind]) {
+    input.addEventListener('input', () => {
+      stopQuote();
+      availability.textContent = '';
+      availability.removeAttribute('data-invalid');
+      preferredKind.removeAttribute('aria-invalid');
+    });
+  }
   form.addEventListener('click', event => {
     const button = event.target.closest('button');
     if (!button || submitting) return;
@@ -337,7 +376,8 @@ window.t3lPage.register(({ signal, state }) => {
   document.addEventListener('t3l:page-save', event => {
     event.detail.booking = {
       pageUrl, step: current, skipCart, consent: consent.checked,
-      values: Object.fromEntries([...detailsInputs, kitchenNote, code].filter(Boolean).map(input => [input.name, input.value]))
+      values: Object.fromEntries([...detailsInputs, kitchenNote, code].filter(Boolean)
+        .map(input => [input.name, input.type === 'checkbox' ? input.checked : input.value]))
     };
   }, { signal });
   const root = document.documentElement;

@@ -9,11 +9,26 @@
     </h2>
     <dl class="pos-totals">
       <div><dt>Mã hóa đơn</dt><dd th:text="${order.invoiceNumber}"></dd></div>
+      <div><dt>Giá trị hóa đơn</dt><dd th:text="${#numbers.formatInteger(view.total, 1, 'POINT') + ' đ'}"></dd></div>
       <div><dt>Đã thu tại bàn</dt><dd th:text="${#numbers.formatInteger(payment.amount, 1, 'POINT') + ' đ'}"></dd></div>
       <div><dt>Phương thức</dt><dd th:text="${payment.methodLabel}"></dd></div>
       <div><dt>Thời điểm</dt><dd th:text="${#temporals.format(payment.paidAt, 'dd/MM/yyyy HH:mm')}"></dd></div>
       <div th:if="${payment.transferReference != null}"><dt>Mã giao dịch</dt><dd th:text="${payment.transferReference}"></dd></div>
     </dl>
+    <section class="pos-refund" th:if="${view.posRefundPending or payment.cashRefundedAt != null}" aria-labelledby="pos-refund-title">
+      <h3 id="pos-refund-title">Hoàn tiền cọc dư</h3>
+      <th:block th:if="${view.posRefundPending}">
+        <p class="staff-muted">Chờ hoàn bằng tiền mặt</p>
+        <strong class="pos-payment-amount" th:text="${#numbers.formatInteger(view.excess, 1, 'POINT') + ' đ'}"></strong>
+        <form th:action="@{${opsBase + '/orders/{id}/cash-refund'}(id=${booking.id})}" method="post" data-partial-submit>
+          <button class="staff-button" type="submit">Xác nhận đã trả tiền mặt cho khách</button>
+        </form>
+      </th:block>
+      <th:block th:if="${payment.cashRefundedAt != null}">
+        <p th:text="${'Đã hoàn bằng tiền mặt ' + #numbers.formatInteger(payment.cashRefundAmount, 1, 'POINT') + ' đ'}"></p>
+        <small class="staff-muted" th:text="${payment.cashRefundedBy + ' · ' + #temporals.format(payment.cashRefundedAt, 'dd/MM/yyyy HH:mm')}"></small>
+      </th:block>
+    </section>
     <a class="staff-button is-outline" th:href="@{${opsBase + '/orders'}}">Về danh sách bàn đang phục vụ</a>
   </th:block>
   <th:block th:unless="${paid}">

@@ -20,7 +20,8 @@
             <a class="account-text-action" th:href="@{${bookingReturn}}"
                th:text="${fromHistory ? '← Lịch sử đặt bàn' : '← Chi tiết đặt bàn'}"></a>
             <h1 id="account-title">Chỉnh sửa món đặt trước</h1>
-            <p class="account-muted" th:text="${booking.code + ' · ' + #temporals.format(booking.startsAt,'dd/MM/yyyy HH:mm') + ' · ' + booking.statusLabel}"></p>
+            <p class="account-muted" th:text="${booking.code + ' · ' + #temporals.format(booking.startsAt,'dd/MM/yyyy HH:mm')
+                + (booking.table != null ? ' · ' + booking.table.kind.label : '') + ' · ' + booking.statusLabel}"></p>
           </header>
           <form class="account-form" th:action="@{/account/reservations/{code}/preorder(code=${booking.code})}" th:object="${preorderForm}" method="post"
                 th:attr="data-unsaved=${#fields.hasErrors('*')}">

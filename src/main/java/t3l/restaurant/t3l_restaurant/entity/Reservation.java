@@ -62,6 +62,9 @@ public class Reservation {
   @Column(name = "preferred_area", length = 40)
   private String preferredArea;
 
+  @Column(name = "requested_table_kind", length = 10)
+  private String requestedTableKind;
+
   @Column(name = "guest_count", nullable = false)
   private int guestCount;
 
@@ -192,6 +195,20 @@ public class Reservation {
   public void setBookingDetails(LocalDateTime endsAt, String preferredArea) {
     this.endsAt = endsAt;
     this.preferredArea = preferredArea;
+  }
+
+  public void requestTableKind(TableKind kind) {
+    requestedTableKind = kind == null ? "AUTO" : kind.name();
+  }
+
+  public TableKind getPreferredKind() {
+    return requestedTableKind == null || "AUTO".equals(requestedTableKind) ? null : TableKind.valueOf(requestedTableKind);
+  }
+
+  public String getTablePreferenceLabel() {
+    if (requestedTableKind == null) return null;
+    var kind = getPreferredKind();
+    return kind == null ? "Tự động xếp bàn" : kind.getLabel();
   }
 
   public void priceDeposit(BigDecimal amount, LocalDateTime due) {

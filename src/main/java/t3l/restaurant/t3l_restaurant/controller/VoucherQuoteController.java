@@ -18,6 +18,7 @@ import t3l.restaurant.t3l_restaurant.dto.PreorderForm;
 import t3l.restaurant.t3l_restaurant.dto.ReservationForm;
 import t3l.restaurant.t3l_restaurant.entity.Reservation;
 import t3l.restaurant.t3l_restaurant.entity.RestaurantTable;
+import t3l.restaurant.t3l_restaurant.entity.TableKind;
 import t3l.restaurant.t3l_restaurant.repository.RestaurantTableRepository;
 import t3l.restaurant.t3l_restaurant.service.*;
 
@@ -54,7 +55,8 @@ public class VoucherQuoteController {
   public Quote quoteReservation(@Parameter(hidden = true) @Valid @ModelAttribute PreorderForm form,
       @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
       @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.TIME) LocalTime time,
-      @RequestParam(required = false) String guests, @RequestParam(required = false) String draft,
+      @RequestParam(required = false) String guests, @RequestParam(required = false) String preferredKind,
+      @RequestParam(required = false) String draft,
       Authentication authentication, HttpServletRequest request) {
     Integer guestCount;
     try {
@@ -76,8 +78,17 @@ public class VoucherQuoteController {
     visit.setGuests(guestCount);
     if (draft != null) {
       var customer = customers.signedInCustomer(authentication);
-      if (drafts.read(request.getSession(false), draft, customer == null ? null : customer.getId()) == null) {
+      var savedDraft = drafts.read(request.getSession(false), draft, customer == null ? null : customer.getId());
+      if (savedDraft == null) {
         throw new BookingException("time", "Phiên đặt bàn đã hết hạn. Vui lòng mở lại biểu mẫu.");
+      }
+      visit.setPreferredKind(savedDraft.getPreferredKind());
+    }
+    if (preferredKind != null) {
+      try {
+        visit.setPreferredKind(preferredKind.isBlank() ? null : TableKind.valueOf(preferredKind.strip()));
+      } catch (IllegalArgumentException exception) {
+        throw new BookingException("preferredKind", "Loại bàn mong muốn không hợp lệ. Vui lòng chọn lại.");
       }
     }
     return totals(gross, discount, bookings.estimateWebsiteDeposit(visit, gross.subtract(discount)), BigDecimal.ZERO);

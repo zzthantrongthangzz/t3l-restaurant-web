@@ -49,11 +49,11 @@ public class StaffShift {
     this.openedAt = now;
   }
 
-  public void close(BigDecimal cashSales, BigDecimal otherSales, BigDecimal countedCash, LocalDateTime now) {
+  public void close(BigDecimal cashSales, BigDecimal otherSales, BigDecimal cashRefunds, BigDecimal countedCash, LocalDateTime now) {
     this.cashSales = cashSales;
     this.otherSales = otherSales;
     this.countedCash = countedCash;
-    this.cashDifference = countedCash.subtract(openingCash).subtract(cashSales);
+    this.cashDifference = countedCash.subtract(openingCash).subtract(cashSales).add(cashRefunds);
     this.closedAt = now;
     this.status = "CLOSED";
   }

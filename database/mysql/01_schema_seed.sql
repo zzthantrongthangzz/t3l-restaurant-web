@@ -144,12 +144,18 @@ CREATE TABLE `dining_payments` (
   `paid_at` datetime(6) NOT NULL,
   `deposit_applied` decimal(16,0) NOT NULL DEFAULT '0',
   `is_demo` tinyint(1) NOT NULL DEFAULT '0',
+  `cash_refund_shift_id` bigint DEFAULT NULL,
+  `cash_refund_amount` decimal(16,0) DEFAULT NULL,
+  `cash_refunded_by` varchar(80) DEFAULT NULL,
+  `cash_refunded_at` datetime(6) DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_dining_payment_order` (`order_id`),
   UNIQUE KEY `uk_dining_payment_transfer` (`transfer_reference`),
   KEY `ix_dining_payment_shift` (`shift_id`,`paid_at`),
+  KEY `ix_dining_payment_refund_shift` (`cash_refund_shift_id`,`cash_refunded_at`),
   CONSTRAINT `fk_dining_payment_order` FOREIGN KEY (`order_id`) REFERENCES `dining_orders` (`id`),
-  CONSTRAINT `fk_dining_payment_shift` FOREIGN KEY (`shift_id`) REFERENCES `staff_shifts` (`id`)
+  CONSTRAINT `fk_dining_payment_shift` FOREIGN KEY (`shift_id`) REFERENCES `staff_shifts` (`id`),
+  CONSTRAINT `fk_dining_payment_refund_shift` FOREIGN KEY (`cash_refund_shift_id`) REFERENCES `staff_shifts` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 CREATE TABLE `dishes` (
@@ -299,6 +305,7 @@ CREATE TABLE `reservations` (
   `ends_at` datetime DEFAULT NULL,
   `guest_count` int NOT NULL,
   `preferred_area` varchar(40) DEFAULT NULL,
+  `requested_table_kind` varchar(10) DEFAULT NULL,
   `note` varchar(500) DEFAULT NULL,
   `consent_accepted` tinyint(1) NOT NULL,
   `status` varchar(32) NOT NULL DEFAULT 'PENDING_CONFIRMATION',

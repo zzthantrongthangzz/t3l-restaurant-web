@@ -61,6 +61,11 @@
                       <dt>Ngày thanh toán</dt>
                       <dd><time th:attr="datetime=${payment.paidAt}" th:text="${#temporals.format(payment.paidAt, 'dd/MM/yyyy')}"></time></dd>
                     </div>
+                    <div th:if="${payment != null and invoice.reservation.status == 'COMPLETED' and invoice.reservation.depositRefund.signum() > 0}"
+                         th:with="remaining=${invoice.reservation.refundRemaining}">
+                      <dt th:text="${remaining.signum() > 0 ? 'Cọc dư chờ hoàn' : (payment.cashRefundedAt != null ? 'Cọc dư đã hoàn bằng tiền mặt' : 'Cọc dư đã hoàn')}"></dt>
+                      <dd th:text="${#numbers.formatInteger(remaining.signum() > 0 ? remaining : invoice.reservation.depositRefunded, 1, 'POINT') + ' đ'}"></dd>
+                    </div>
                   </dl>
                 </div>
               </details>

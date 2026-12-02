@@ -81,7 +81,8 @@
               <div><dt>Ngày đến</dt><dd th:text="${#temporals.format(reservation.reservationDate, 'dd/MM/yyyy')}"></dd></div>
               <div><dt>Giờ đến</dt><dd><span th:text="${#temporals.format(reservation.reservationTime, 'HH:mm')}"></span><small th:if="${reservation.endsAt != null}" th:text="${'Dự kiến kết thúc lúc ' + #temporals.format(reservation.endsAt, 'HH:mm')}"></small></dd></div>
               <div><dt>Số khách</dt><dd th:text="${reservation.guestCount + ' khách'}"></dd></div>
-              <div th:if="${reservation.table != null}"><dt>Loại bàn</dt><dd th:text="${reservation.table.kind.label}"></dd></div>
+              <div th:if="${reservation.tablePreferenceLabel != null}"><dt>Loại bàn mong muốn</dt><dd th:text="${reservation.tablePreferenceLabel}"></dd></div>
+              <div th:if="${reservation.table != null}"><dt>Loại bàn được xếp</dt><dd th:text="${reservation.table.kind.label}"></dd></div>
               <div class="receipt-note"><dt>Ghi chú đặc biệt</dt><dd th:text="${reservation.note != null and !reservation.note.isBlank() ? reservation.note : 'Không có ghi chú đặc biệt.'}"></dd></div>
             </dl>
             <section class="receipt-deposit" th:if="${preorder != null and !preorder.preorderItems.isEmpty()}">

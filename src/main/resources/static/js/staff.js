@@ -32,7 +32,7 @@ window.t3lPage.register(({ signal }) => {
     let pressedBackdrop = false;
 
     document.addEventListener('submit', event => {
-      const button = event.submitter;
+      const button = event.submitter ?? event.target.querySelector('[data-reservation-receive]');
       const warning = button?.dataset.confirm;
       if (event.defaultPrevented || !warning || button === approvedButton) return;
       event.preventDefault();

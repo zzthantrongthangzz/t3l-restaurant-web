@@ -37,6 +37,7 @@ import t3l.restaurant.t3l_restaurant.entity.Reservation;
 import t3l.restaurant.t3l_restaurant.entity.ReservationEmail;
 import t3l.restaurant.t3l_restaurant.entity.ReservationEmail.Kind;
 import t3l.restaurant.t3l_restaurant.entity.ReservationEmail.Status;
+import t3l.restaurant.t3l_restaurant.entity.TableKind;
 import t3l.restaurant.t3l_restaurant.entity.UserAccount;
 import t3l.restaurant.t3l_restaurant.repository.ReservationChangeRequestRepository;
 import t3l.restaurant.t3l_restaurant.repository.ReservationEmailRepository;
@@ -74,7 +75,7 @@ class ReservationEmailIntegrationTest {
     reservations.deleteAllInBatch();
     if (jdbc.queryForObject("select count(*) from restaurant_tables", Integer.class) == 0) {
       jdbc.update("insert into restaurant_tables(code,table_type,capacity,active) values (?,?,?,?)",
-          "EMAIL-QA", "Phòng VIP", 6, true);
+          "EMAIL-QA", "Phòng VIP", 8, true);
     }
     when(mail.createMimeMessage()).thenAnswer(ignored -> new MimeMessage(Session.getInstance(new Properties())));
   }
@@ -294,6 +295,7 @@ class ReservationEmailIntegrationTest {
     form.setDate(date);
     form.setTime(TIME);
     form.setGuests(2);
+    form.setPreferredKind(TableKind.VIP);
     form.setConsentAccepted(true);
     return bookings.create(form, customer);
   }

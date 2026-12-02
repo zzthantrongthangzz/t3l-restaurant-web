@@ -10,7 +10,11 @@ public interface DiningPaymentRepository extends JpaRepository<DiningPayment, Lo
   Optional<DiningPayment> findByOrder_Id(Long orderId);
   List<DiningPayment> findByOrder_IdIn(List<Long> orderIds);
   boolean existsByTransferReference(String reference);
+  boolean existsByOrder_Reservation_Id(Long reservationId);
 
   @EntityGraph(attributePaths = {"order", "order.reservation"})
   List<DiningPayment> findByShift_IdOrderByPaidAtDescIdDesc(Long shiftId);
+
+  @EntityGraph(attributePaths = {"order", "order.reservation"})
+  List<DiningPayment> findByCashRefundShift_IdOrderByCashRefundedAtDescIdDesc(Long shiftId);
 }

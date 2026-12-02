@@ -50,7 +50,7 @@ Spring Security dùng **session và CSRF** cho form web. Các API trong `/api/**
 
 ### Quy định nghiệp vụ
 
-- **Đặt bàn.** Khách gửi form thay vì chọn từ sơ đồ bàn nội bộ. Hệ thống chọn bàn đủ sức chứa, kiểm tra lịch trùng và giữ bàn trong giao dịch. Yêu cầu online chờ nhân viên xử lý. Bàn nhỏ 4 chỗ, bàn vừa 8 chỗ, bàn lớn 15 chỗ, phòng VIP 30 chỗ.
+- **Đặt bàn.** Hệ thống mặc định tự xếp bàn thường. Khách có thể chọn **Tôi muốn đặt phòng VIP** để chỉ tìm phòng VIP còn trống và đủ chỗ. Hệ thống kiểm tra lịch trùng và giữ bàn trong giao dịch. Dữ liệu mẫu có bàn nhỏ 4 chỗ, bàn vừa 8 chỗ, bàn lớn 15 chỗ và phòng VIP 8 chỗ.
 - **Tiền cọc.** Cọc là mức lớn hơn giữa cọc tối thiểu theo loại bàn và 70% tiền món đặt trước sau giảm giá, làm tròn lên đến đồng. Bàn lớn tối thiểu 300.000 đ, VIP 500.000 đ. Bàn nhỏ/vừa chỉ có cọc khi đặt kèm món. Khách tới trực tiếp do nhân viên tiếp nhận được miễn cọc. Khi đối soát thủ công, mặc định khách có tối đa 120 phút để gửi mã giao dịch và nhân viên có tối đa 120 phút để kiểm tra. Cả hai mốc không vượt quá giờ đặt.
 - **Hủy, hoàn và khấu trừ.** Mặc định hủy trước ít nhất 24 giờ hoàn 100%, hủy muộn hoàn 50%, không đến hoàn 0%. Khi nhà hàng hủy, hệ thống ghi nhận khoản phải hoàn theo chính sách. Nhân viên thực hiện chuyển hoàn rồi ghi kết quả vào hệ thống. Cọc đã thu được đối trừ khi thanh toán. Các tham số thay đổi qua biến `DEPOSIT_*`.
 - **Ca làm và hóa đơn.** Nhân viên có ca mở để nhận bàn hoặc thu tiền. Đơn giữ giá từng dòng món. Sau khi chốt và thu đủ tiền, hệ thống ghi thanh toán, hoàn tất lượt và giải phóng bàn.
@@ -177,7 +177,7 @@ git switch main
 git pull --ff-only
 ```
 
-Giữ file `.env` của máy. Nếu dùng bộ thực hành cũ, xem mục **Tài khoản thực hành** để nạp BUYER vào volume hiện có. Docker giữ dữ liệu trong volume hiện có. Xem phần **Cấu trúc script và dữ liệu** để cập nhật riêng sức chứa phòng VIP.
+Giữ file `.env` của máy. Nếu dùng bộ thực hành cũ, xem mục **Tài khoản thực hành** để nạp BUYER vào volume hiện có. Docker giữ dữ liệu trong volume hiện có. Xem phần **Cấu trúc script và dữ liệu** để cập nhật sức chứa phòng VIP và cột loại bàn mong muốn.
 
 ## Cấu trúc script và dữ liệu
 
@@ -186,19 +186,36 @@ Docker Compose nạp dữ liệu khi tạo volume mới. MySQL dùng ba file ch�
 | File | Nội dung |
 | --- | --- |
 | [`01_schema_seed.sql`](database/mysql/01_schema_seed.sql) | Tạo trực tiếp schema hiện tại, gồm bảng, khóa ngoại, index và trigger bảo vệ nhật ký. |
-| [`04_menu_catalog_seed.sql`](database/mysql/04_menu_catalog_seed.sql) | Nạp 54 món kèm ảnh, danh mục và 24 bàn/phòng. Bốn phòng VIP có 30 chỗ/phòng ngay khi nạp. |
+| [`04_menu_catalog_seed.sql`](database/mysql/04_menu_catalog_seed.sql) | Nạp 54 món kèm ảnh, danh mục và 24 bàn/phòng. Bốn phòng VIP có 8 chỗ/phòng ngay khi nạp. |
 | [`22a_demo_accounts.sql`](database/mysql/22a_demo_accounts.sql) | Tài khoản BUYER, STAFF và ADMIN. Chỉ được nạp bởi Compose thực hành. |
 | [`23_operating_data.sql`](database/mysql/23_operating_data.sql) | Nạp đặt bàn, món, hóa đơn, ca làm, voucher, liên hệ, tracking và nhật ký có liên kết. Các mốc ngày giờ được tính lúc khởi tạo. |
 
 [Script phân quyền MySQL](database/mysql/29_runtime_grants.sql) dành cho người quản trị cơ sở dữ liệu khi cần cấp quyền runtime riêng.
 
-Nếu đã có volume thực hành, giữ dữ liệu của volume và áp dụng riêng thay đổi sức chứa. Mở MySQL bằng lệnh sau và nhập `MYSQL_ROOT_PASSWORD` khi được hỏi.
+Với volume thực hành hiện có, cập nhật sức chứa VIP và cột lưu loại bàn mong muốn. Mở MySQL bằng lệnh sau và nhập `MYSQL_ROOT_PASSWORD` khi được hỏi.
 
 ```powershell
 docker compose -f docker-compose.demo.yml exec mysql mysql -uroot -p --default-character-set=utf8mb4 t3l_restaurant
 ```
 
 ```sql
-UPDATE restaurant_tables SET capacity = 30 WHERE table_kind = 'VIP' AND capacity <> 30;
+SHOW COLUMNS FROM reservations LIKE 'requested_table_kind';
+-- Chỉ chạy ALTER TABLE nếu cột chưa có.
+ALTER TABLE reservations ADD COLUMN requested_table_kind varchar(10) DEFAULT NULL;
+UPDATE restaurant_tables SET capacity = 8
+WHERE capacity <> 8 AND (table_kind = 'VIP' OR (NULLIF(table_kind, '') IS NULL AND LOWER(table_type) LIKE '%vip%'));
 SELECT code, capacity FROM restaurant_tables WHERE table_kind = 'VIP' ORDER BY code;
+```
+
+Với volume MySQL sử dụng `ddl-auto=validate`, kiểm tra các cột hoàn tiền và chạy lệnh nâng cấp nếu bảng chưa có chúng.
+
+```sql
+SHOW COLUMNS FROM dining_payments LIKE 'cash_refund%';
+ALTER TABLE dining_payments
+  ADD COLUMN cash_refund_shift_id bigint DEFAULT NULL,
+  ADD COLUMN cash_refund_amount decimal(16,0) DEFAULT NULL,
+  ADD COLUMN cash_refunded_by varchar(80) DEFAULT NULL,
+  ADD COLUMN cash_refunded_at datetime(6) DEFAULT NULL,
+  ADD KEY ix_dining_payment_refund_shift (cash_refund_shift_id, cash_refunded_at),
+  ADD CONSTRAINT fk_dining_payment_refund_shift FOREIGN KEY (cash_refund_shift_id) REFERENCES staff_shifts (id);
 ```

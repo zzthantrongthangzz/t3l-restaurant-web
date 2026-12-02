@@ -303,7 +303,7 @@
 .checkout-payment .preorder-voucher-entry button { min-height: 44px; padding: 6px 12px; border-radius: 7px; }
 .checkout-payment .preorder-voucher-entry button:enabled:hover { background: var(--accent-wash); border-color: var(--accent); }
 .checkout-payment .preorder-hint { margin: 0; }
-.checkout-payment [data-invalid] { color: var(--error); }
+.checkout-payment [data-invalid], .checkout-visit [data-invalid] { color: var(--error); }
 .checkout-totals { margin: 0; }
 .checkout-totals dt { color: var(--text-muted); }
 .checkout-totals dd { margin: 0; text-align: end; font-weight: 650; }
@@ -315,6 +315,7 @@
 .checkout-consent { display: flex; align-items: start; gap: 8px; margin-block: 8px 12px; font-size: .87rem; cursor: pointer; }
 .checkout-consent input { width: 17px; height: 17px; flex: 0 0 17px; margin: 3px 0 0; accent-color: var(--accent); }
 .checkout-consent a { color: var(--accent-text); text-decoration: underline; text-underline-offset: 3px; }
+.checkout-vip-choice { margin-block: 0; color: var(--text); font-weight: 550; }
 .checkout-feedback { margin-top: 7px; color: var(--text-muted); font-size: .82rem; }
 .checkout-feedback:empty, .checkout-payment .preorder-hint:empty { display: none; }
 .checkout-errors, .booking-checkout .checkout-notice {

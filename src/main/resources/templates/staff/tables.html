@@ -111,25 +111,22 @@
               <a class="staff-button" data-table-action="walk-in" th:if="${item.canWalkIn}"
                  th:href="@{${opsBase + '/reservations/new'}(tableId=${table.id},guests=${selectedGuests},walkIn=true)}">Nhận khách đến ngay</a>
               <a class="staff-button is-outline" data-table-action="reserve"
-                 th:if="${state != 'INACTIVE' and state != 'TOO_SMALL' and !selectedDate.isBefore(today) and (selectedTime == null or state == 'FREE')}"
+                 th:if="${state != 'OCCUPIED' and state != 'INACTIVE' and state != 'TOO_SMALL' and !selectedDate.isBefore(today) and (selectedTime == null or state == 'FREE')}"
                  th:href="@{${opsBase + '/reservations/new'}(tableId=${table.id},date=${selectedDate.toString()},time=${selectedTime?.toString()},guests=${selectedGuests})}">Tạo đặt bàn</a>
-              <th:block th:if="${booking != null}" th:with="actions=${item.actions}">
-                <form id="table-board-status" data-board-write
-                      th:if="${actions.confirm or actions.cancel or (actions.receive and item.operational)}"
-                      th:action="@{${opsBase + '/reservations/{id}/status'}(id=${booking.id})}" method="post" hidden>
-                  <input type="hidden" name="from" value="table" />
-                  <input type="hidden" name="returnDate" th:value="${selectedDate.toString()}" />
-                  <input type="hidden" name="returnTime" th:value="${selectedTime?.toString()}" />
-                  <input type="hidden" name="returnGuests" th:value="${selectedGuests}" />
+              <th:block th:if="${booking != null}" th:with="actions=${item.actions},
+                  statusAction=@{${opsBase + '/reservations/{id}/status'}(id=${booking.id},from='table',returnDate=${selectedDate.toString()},returnTime=${selectedTime?.toString()},returnGuests=${selectedGuests})}">
+                <form data-board-write th:if="${actions.confirm}" th:action="${statusAction}" method="post">
+                  <input type="hidden" name="status" value="CONFIRMED" />
+                  <button class="staff-button" type="submit" th:disabled="${!actions.confirmEnabled}"
+                          th:title="${actions.confirmReason}">Xác nhận</button>
                 </form>
-                  <button class="staff-button" type="submit" form="table-board-status" th:if="${actions.confirm}" th:disabled="${!actions.confirmEnabled}"
-                          th:title="${actions.confirmReason}" name="status" value="CONFIRMED">Xác nhận</button>
-                  <button class="staff-button" type="submit" form="table-board-status" data-table-action="receive"
-                          th:if="${actions.receive and item.operational}"
+                <form data-board-write th:if="${actions.receive and item.operational}" th:action="${statusAction}" method="post">
+                  <input type="hidden" name="status" value="RECEIVE" />
+                  <button class="staff-button" type="submit" data-table-action="receive" data-reservation-receive
                           th:attr="data-arrival-url=@{${opsBase + '/reservations/{id}/payment-status'}(id=${booking.id})},
                             data-confirm=${actions.receiveEnabled and !#strings.isEmpty(actions.receiveReason) ? actions.receiveReason : null}"
-                          th:disabled="${!actions.receiveEnabled}" th:title="${actions.receiveEnabled ? null : actions.receiveReason}"
-                          name="status" value="RECEIVE">Nhận khách</button>
+                          th:disabled="${!actions.receiveEnabled}" th:title="${actions.receiveEnabled ? null : actions.receiveReason}">Nhận khách</button>
+                </form>
                 <a class="staff-button is-outline" data-table-action="details"
                    th:href="@{${opsBase + '/reservations/{id}'}(id=${booking.id})}">Xem lượt đặt</a>
                 <a class="staff-button is-outline" data-table-action="move"
@@ -141,9 +138,11 @@
                    th:href="@{/menu(booking=${booking.code})}">Thêm món đặt trước</a>
                 <a class="staff-button" data-table-action="checkout" th:if="${state == 'OCCUPIED'}"
                    th:href="@{${opsBase + '/orders/{id}'}(id=${booking.id})}">Gọi món &amp; thanh toán</a>
-                <button class="staff-button is-danger" type="submit" form="table-board-status" data-table-action="cancel"
-                        th:if="${actions.cancel}" name="status" value="CANCELLED" data-confirm="Hủy lượt đặt bàn chờ này?"
-                        th:text="${state == 'PENDING' ? 'Từ chối đặt bàn' : 'Hủy bàn chờ'}"></button>
+                <form data-board-write th:if="${actions.cancel}" th:action="${statusAction}" method="post">
+                  <input type="hidden" name="status" value="CANCELLED" />
+                  <button class="staff-button is-danger" type="submit" data-table-action="cancel" data-confirm="Hủy lượt đặt bàn chờ này?"
+                          th:text="${state == 'PENDING' ? 'Từ chối đặt bàn' : 'Hủy bàn chờ'}"></button>
+                </form>
               </th:block>
               <a class="staff-button is-outline" th:if="${adminBoard and state == 'INACTIVE'}"
                  th:href="@{/admin/inventory/{id}/edit(id=${table.id})}">Xem trong Danh mục bàn</a>
@@ -175,7 +174,8 @@
                   <input type="hidden" name="returnDate" th:value="${selectedDate.toString()}" />
                   <input type="hidden" name="returnTime" th:value="${selectedTime?.toString()}" />
                   <input type="hidden" name="returnGuests" th:value="${selectedGuests}" />
-                  <button class="staff-button is-outline" type="submit" name="status" value="CONFIRMED"
+                  <input type="hidden" name="status" value="CONFIRMED" />
+                  <button class="staff-button is-outline" type="submit"
                           th:disabled="${!item.nextActions.confirmEnabled}" th:title="${item.nextActions.confirmReason}">Xác nhận lịch tiếp theo</button>
                 </form>
               </div>
@@ -203,6 +203,6 @@
         <div data-table-content></div>
       </dialog>
     </main>
-    <script data-page-script defer th:src="@{/js/table-board.js(v=walk-in-shift)}"></script>
+    <script data-page-script defer th:src="@{/js/table-board.js(v=receive-actions)}"></script>
   </body>
 </html>

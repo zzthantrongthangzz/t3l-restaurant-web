@@ -10,7 +10,10 @@ import lombok.NoArgsConstructor;
 @Table(name = "dining_payments", uniqueConstraints = {
     @UniqueConstraint(name = "uk_dining_payment_order", columnNames = "order_id"),
     @UniqueConstraint(name = "uk_dining_payment_transfer", columnNames = "transfer_reference")
-}, indexes = @Index(name = "ix_dining_payment_shift", columnList = "shift_id,paid_at"))
+}, indexes = {
+    @Index(name = "ix_dining_payment_shift", columnList = "shift_id,paid_at"),
+    @Index(name = "ix_dining_payment_refund_shift", columnList = "cash_refund_shift_id,cash_refunded_at")
+})
 @Getter
 @NoArgsConstructor(access = lombok.AccessLevel.PROTECTED)
 public class DiningPayment {
@@ -48,6 +51,19 @@ public class DiningPayment {
   @org.hibernate.annotations.ColumnDefault("false")
   private boolean demo;
 
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(name = "cash_refund_shift_id", foreignKey = @ForeignKey(name = "fk_dining_payment_refund_shift"))
+  private StaffShift cashRefundShift;
+
+  @Column(name = "cash_refund_amount", precision = 16, scale = 0)
+  private BigDecimal cashRefundAmount;
+
+  @Column(name = "cash_refunded_by", length = 80)
+  private String cashRefundedBy;
+
+  @Column(name = "cash_refunded_at")
+  private LocalDateTime cashRefundedAt;
+
   public DiningPayment(DiningOrder order, StaffShift shift, String method, String reference,
       BigDecimal depositApplied, String receivedBy, LocalDateTime now) {
     this(order, shift, method, reference, depositApplied, receivedBy, now, false);
@@ -72,5 +88,13 @@ public class DiningPayment {
       case "DEPOSIT" -> depositApplied.signum() > 0 ? "Đã thanh toán bằng cọc" : "Không phát sinh thu tiền";
       default -> "Chuyển khoản";
     };
+  }
+
+  public void recordCashRefund(StaffShift shift, BigDecimal amount, String actor, LocalDateTime now) {
+    if (cashRefundedAt != null) throw new IllegalStateException("Hóa đơn đã ghi nhận hoàn tiền mặt.");
+    cashRefundShift = shift;
+    cashRefundAmount = amount;
+    cashRefundedBy = actor;
+    cashRefundedAt = now;
   }
 }

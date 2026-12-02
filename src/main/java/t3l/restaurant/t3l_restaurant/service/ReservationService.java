@@ -35,6 +35,7 @@ import t3l.restaurant.t3l_restaurant.entity.UserAccount;
 import t3l.restaurant.t3l_restaurant.repository.ReservationRepository;
 import t3l.restaurant.t3l_restaurant.repository.ReservationEventRepository;
 import t3l.restaurant.t3l_restaurant.repository.DiningOrderRepository;
+import t3l.restaurant.t3l_restaurant.repository.DiningPaymentRepository;
 import t3l.restaurant.t3l_restaurant.repository.DishRepository;
 import t3l.restaurant.t3l_restaurant.repository.RestaurantTableRepository;
 import t3l.restaurant.t3l_restaurant.repository.RestaurantSectionRepository;
@@ -52,6 +53,7 @@ public class ReservationService {
   private final ReservationEmailQueue emails;
   private final ReservationEventRepository events;
   private final DiningOrderRepository orders;
+  private final DiningPaymentRepository diningPayments;
   private final PreorderService preorders;
   private final DishRepository dishes;
   private final StaffShiftService shifts;
@@ -67,7 +69,7 @@ public class ReservationService {
 
   public ReservationService(ReservationRepository reservations, RestaurantTableRepository tables,
       ReservationSchedule schedule, Validator validator, ReservationEmailQueue emails,
-      ReservationEventRepository events, DiningOrderRepository orders, StaffShiftService shifts,
+      ReservationEventRepository events, DiningOrderRepository orders, DiningPaymentRepository diningPayments, StaffShiftService shifts,
       PreorderService preorders, DishRepository dishes, RestaurantSectionRepository sections, AdminAudit audit,
       DepositPolicy depositPolicy, PaymentReferences references, PaymentIntentService paymentIntents, VoucherService vouchers) {
     this.reservations = reservations;
@@ -77,6 +79,7 @@ public class ReservationService {
     this.emails = emails;
     this.events = events;
     this.orders = orders;
+    this.diningPayments = diningPayments;
     this.preorders = preorders;
     this.dishes = dishes;
     this.shifts = shifts;
@@ -113,31 +116,50 @@ public class ReservationService {
 
   public record WebsiteOption(TableKind kind, String area, int capacity, BigDecimal deposit) {}
 
+  public record TableChoice(TableKind kind, int capacity, BigDecimal minimumDeposit) {}
+
+  @Transactional(readOnly = true)
+  public List<TableChoice> websiteTableChoices() {
+    var capacities = new java.util.EnumMap<TableKind, Integer>(TableKind.class);
+    for (var table : tables.findByActiveTrueOrderByCodeAsc()) {
+      capacities.merge(table.getKind(), table.getCapacity(), Math::max);
+    }
+    return java.util.Arrays.stream(TableKind.values())
+        .map(kind -> new TableChoice(kind, capacities.getOrDefault(kind, 0), depositPolicy.minimum(kind)))
+        .toList();
+  }
+
   @Transactional(readOnly = true)
   public List<WebsiteOption> websiteOptions(ReservationForm form, BigDecimal preorderTotal) {
     if (form.getGuests() == null || form.getGuests() < 1 || form.getGuests() > TableKind.MAX_CAPACITY) {
       throw new BookingException("guests", "Vui lòng chọn số khách từ 1 đến " + TableKind.MAX_CAPACITY + ".");
     }
     var end = schedule.validateAndGetEnd(form);
-    var candidates = websiteCandidates(tables.findByActiveTrueOrderByCodeAsc(), form);
     var options = new java.util.LinkedHashMap<List<Object>, WebsiteOption>();
-    for (var table : availableTables(candidates, form.getDate().atTime(form.getTime()),
-        end, form.getGuests(), "", null, false)) {
+    for (var table : websiteTables(tables.findByActiveTrueOrderByCodeAsc(), form.getDate().atTime(form.getTime()),
+        end, form.getGuests(), form.getPreferredKind(), null)) {
       options.computeIfAbsent(List.of(table.getKind(), table.getTableType()), key ->
           new WebsiteOption(table.getKind(), table.getTableType(), table.getCapacity(), depositPolicy.required(table, preorderTotal)));
     }
     return List.copyOf(options.values());
   }
 
-  private List<RestaurantTable> websiteCandidates(List<RestaurantTable> active, ReservationForm form) {
-    var kind = form.getPreferredKind();
-    String area = form.getPreferredArea();
-    if (kind == null && (area == null || area.isBlank())) return active;
-    var matching = active.stream().filter(table -> kind == null || table.getKind() == kind)
-        .filter(table -> area == null || area.isBlank() || area.equalsIgnoreCase(table.getTableType()))
-        .filter(table -> table.getCapacity() >= form.getGuests()).toList();
-    if (matching.isEmpty()) throw new BookingException("preferredKind", "Loại bàn hoặc khu vực đã chọn chưa có bàn đủ chỗ.");
-    return matching;
+  private List<RestaurantTable> websiteTables(List<RestaurantTable> active, LocalDateTime start, LocalDateTime end,
+      int guests, TableKind kind, Long excluded) {
+    var matching = active.stream()
+        .filter(table -> kind == null ? table.getKind() != TableKind.VIP : table.getKind() == kind)
+        .toList();
+    String label = kind == null ? "bàn thường" : kind.getLabel();
+    try {
+      return availableTables(matching, start, end, guests, "", excluded, false);
+    } catch (BookingException error) {
+      String reason = "guests".equals(error.getField()) ? " đủ chỗ cho " + guests + " khách" : " còn trống trong khung giờ này";
+      String message = "Không có " + label + reason + ".";
+      if (excluded != null) {
+        throw new BookingException(null, message + " Vui lòng đổi số khách hoặc khung giờ.");
+      }
+      throw new BookingException("preferredKind", message + " Vui lòng đổi lựa chọn phòng VIP, số khách hoặc khung giờ.");
+    }
   }
 
   @PreAuthorize("hasAnyRole('STAFF', 'ADMIN') and #actor == authentication.name")
@@ -175,11 +197,16 @@ public class ReservationService {
 
     // Locks are held until the booking commits. Status updates acquire the same locks first.
     Long requestedTableId = tableId == null ? form.getTableId() : tableId;
-    boolean selectedKind = actor == null && form.getPreferredKind() != null;
-    RestaurantTable assigned = requestedTableId == null
-        ? selectTable(selectedKind ? websiteCandidates(active, form) : active, start, end,
-            form.getGuests(), selectedKind ? "" : preferred, null, walkIn)
-        : requireTable(active, requestedTableId, start, end, form.getGuests(), null, walkIn);
+    var kind = form.getPreferredKind();
+    boolean websiteSelection = actor == null && (kind != null || (requestedTableId == null && preferred.isEmpty()));
+    RestaurantTable assigned;
+    if (websiteSelection) {
+      assigned = websiteTables(active, start, end, form.getGuests(), kind, null).getFirst();
+    } else if (requestedTableId == null) {
+      assigned = selectTable(active, start, end, form.getGuests(), preferred, null, walkIn);
+    } else {
+      assigned = requireTable(active, requestedTableId, start, end, form.getGuests(), null, walkIn);
+    }
 
     String code = "T3L-" + UUID.randomUUID().toString().replace("-", "").substring(0, 16).toUpperCase(Locale.ROOT);
     Reservation booking = new Reservation(code, form.getGuestName().trim(), form.getGuestPhone() == null ? "" : form.getGuestPhone().trim(),
@@ -187,6 +214,7 @@ public class ReservationService {
         form.getDate(), form.getTime(), form.getGuests(),
         form.getNote() == null ? null : form.getNote().trim(), form.isConsentAccepted());
     booking.setBookingDetails(end, preferred.isEmpty() ? null : preferred);
+    if (websiteSelection) booking.requestTableKind(kind);
     booking.assignCustomer(customer);
     if (customer == null && !preorders.selection(form).isEmpty()) {
       throw new BookingException("preorderQuantities", "Vui lòng đăng nhập để đặt món trước.");
@@ -276,8 +304,19 @@ public class ReservationService {
     LocalDateTime end = schedule.validateAndGetEnd(form);
     var start = form.getDate().atTime(form.getTime());
     var active = tables.findByActiveTrueOrderByCodeAsc();
-    if (form.getTableId() == null) selectTable(active, start, end, form.getGuests(), "", null);
-    else requireTable(active, form.getTableId(), start, end, form.getGuests(), null, false);
+    if (form.getPreferredKind() != null || form.getTableId() == null) {
+      websiteTables(active, start, end, form.getGuests(), form.getPreferredKind(), null);
+    } else {
+      requireTable(active, form.getTableId(), start, end, form.getGuests(), null, false);
+    }
+  }
+
+  RestaurantTable tableForCustomerChange(List<RestaurantTable> active, Reservation booking, LocalDateTime start,
+      LocalDateTime end, int guests, String area) {
+    if (booking.getPreferredKind() != null || (booking.getRequestedTableKind() != null && area.isEmpty())) {
+      return websiteTables(active, start, end, guests, booking.getPreferredKind(), booking.getId()).getFirst();
+    }
+    return selectTable(active, start, end, guests, area, booking.getId());
   }
 
   private RestaurantTable selectTable(List<RestaurantTable> activeTables, LocalDateTime start,
@@ -450,17 +489,17 @@ public class ReservationService {
 
   @PreAuthorize("hasAnyRole('STAFF', 'ADMIN') and #actor == authentication.name")
   @Transactional(isolation = Isolation.READ_COMMITTED)
-  public void staffStatus(Long id, String status, String actor) {
+  public boolean staffStatus(Long id, String status, String actor) {
     var active = tables.lockActiveTables();
     var booking = lockBooking(id);
-    if (booking.getStatus().equals(status) || ("RECEIVE".equals(status) && SEATED.equals(booking.getStatus()))) return;
+    if (booking.getStatus().equals(status) || ("RECEIVE".equals(status) && SEATED.equals(booking.getStatus()))) return true;
     LocalDateTime now = now();
-    if (expireDeposit(booking, now)) return;
+    if (expireDeposit(booking, now)) return CANCELLED.equals(status);
     switch (status) {
       case CONFIRMED, CANCELLED -> decideBooking(booking, status, active, actor);
       case CHECKED_IN -> checkIn(booking, now);
       case SEATED, "RECEIVE" -> {
-        if (("RECEIVE".equals(status) || SEATED.equals(status)) && CONFIRMED.equals(booking.getStatus())) {
+        if (CONFIRMED.equals(booking.getStatus())) {
           checkIn(booking, now);
         }
         if (!CHECKED_IN.equals(booking.getStatus())) throw new BookingException(null, "Hãy check-in khách trước khi nhận bàn.");
@@ -499,6 +538,7 @@ public class ReservationService {
       default -> throw new BookingException(null, "Trạng thái không hợp lệ.");
     }
     if (!List.of(CONFIRMED, CANCELLED, COMPLETED).contains(status)) record(booking, actor, booking.getStatusLabel() + ".");
+    return true;
   }
 
   private void checkIn(Reservation booking, LocalDateTime now) {
@@ -594,17 +634,22 @@ public class ReservationService {
 
   @PreAuthorize("hasAnyRole('STAFF', 'ADMIN') and #actor == authentication.name")
   @Transactional(isolation = Isolation.READ_COMMITTED)
-  public void refundDeposit(Long id, BigDecimal amount, String reference, String actor) {
+  public void refundDeposit(Long id, String actor) {
     var booking = lockBooking(id);
     var due = booking.getRefundRemaining();
-    if (!"REFUND_PENDING".equals(booking.getDepositStatus()) || amount == null || due.compareTo(amount) != 0) {
-      throw new BookingException(null, "Số tiền hoàn phải khớp với số tiền đang chờ hoàn.");
+    if (!"REFUND_PENDING".equals(booking.getDepositStatus()) || due.signum() <= 0) {
+      throw new BookingException(null, "Lượt đặt này không có tiền cọc chờ hoàn.");
     }
-    var normalized = references.normalize(reference, 4);
-    references.claim(normalized, "REFUND", id);
+    if (COMPLETED.equals(booking.getStatus()) && diningPayments.existsByOrder_Reservation_Id(id)) {
+      throw new BookingException(null, "Hãy ghi nhận hoàn cọc dư bằng tiền mặt trên hóa đơn POS.");
+    }
+    completeDepositRefund(booking, due, actor, false);
+  }
+
+  void completeDepositRefund(Reservation booking, BigDecimal amount, String actor, boolean cash) {
     booking.markDepositRefunded();
-    var event = record(booking, actor, "Đã hoàn cọc " + due.toPlainString() + " đ · " + normalized);
-    emails.enqueue(booking, Kind.DEPOSIT_REFUNDED, event.getId(), null);
+    var event = record(booking, actor, "Đã hoàn cọc " + amount.toPlainString() + " đ" + (cash ? " bằng tiền mặt" : ""));
+    emails.enqueue(booking, Kind.DEPOSIT_REFUNDED, event.getId(), cash ? "Hoàn cọc tại POS bằng tiền mặt." : null);
   }
 
   @Transactional(isolation = Isolation.READ_COMMITTED)

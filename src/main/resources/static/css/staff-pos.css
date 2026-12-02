@@ -358,6 +358,8 @@ body.staff-page:has(> .staff-workspace-shell) > .staff-pos {
 .pos-cash-change output, .pos-paid-title svg { color: var(--success); font-weight: 700; }
 .pos-payment dd { overflow-wrap: anywhere; }
 .pos-payment .pos-totals dd { white-space: normal; }
+.pos-refund { display: grid; gap: 8px; padding-block: 14px; border-block: 1px solid var(--border); }
+.pos-refund .pos-payment-amount { color: var(--warning); }
 
 @container (min-width: 38rem) {
   .pos-workspace.is-ordering { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }

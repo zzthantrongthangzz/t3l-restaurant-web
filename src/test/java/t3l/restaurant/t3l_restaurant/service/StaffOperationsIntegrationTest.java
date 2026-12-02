@@ -14,6 +14,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -34,8 +36,10 @@ import t3l.restaurant.t3l_restaurant.dto.ReservationUpdateForm;
 import t3l.restaurant.t3l_restaurant.dto.VoucherForm;
 import t3l.restaurant.t3l_restaurant.entity.PaymentIntent;
 import t3l.restaurant.t3l_restaurant.entity.UserAccount;
+import t3l.restaurant.t3l_restaurant.entity.DiningOrder;
 import t3l.restaurant.t3l_restaurant.entity.Reservation;
 import t3l.restaurant.t3l_restaurant.entity.ReservationEmail;
+import t3l.restaurant.t3l_restaurant.entity.TableKind;
 import t3l.restaurant.t3l_restaurant.repository.EmployeeActivityRepository;
 import t3l.restaurant.t3l_restaurant.repository.ReservationRepository;
 import t3l.restaurant.t3l_restaurant.repository.UserAccountRepository;
@@ -565,6 +569,113 @@ class StaffOperationsIntegrationTest {
   }
 
   @Test
+  void missingStatusReturnsToBoardWithAnErrorAndLeavesTheBookingIntact() throws Exception {
+    long booking = publicBooking("Khách kiểm thử thao tác thiếu", "14:00");
+    staff(post("/staff/reservations/{id}/status", booking).param("from", "table")
+        .param("returnDate", TODAY.toString()).param("returnTime", "").param("returnGuests", "12"))
+        .andExpect(redirectedUrl("/staff/tables?date=" + TODAY + "&guests=12"))
+        .andExpect(flash().attribute("error", containsString("Chưa chọn thao tác")));
+    assertEquals(Reservation.PENDING, reservations.findOneById(booking).orElseThrow().getStatus());
+    assertNull(preorders.order(booking));
+  }
+
+  @Test
+  void receivingAnExpiredDepositReturnsAnExplanationAndReleasesTheTable() throws Exception {
+    long id = createPhone("Khách kiểm thử cọc quá hạn", "14:00", tableOne, 2);
+    var booking = reservations.findOneById(id).orElseThrow();
+    booking.priceDeposit(new BigDecimal("300000"), TODAY.atTime(11, 30));
+    reservations.save(booking);
+    clock.at(TODAY.atTime(12, 0));
+    staff(post("/staff/reservations/{id}/status", id).param("from", "table").param("status", "RECEIVE"))
+        .andExpect(redirectedUrl("/staff/tables"))
+        .andExpect(flash().attribute("error", containsString("hết hạn thanh toán cọc")));
+    assertEquals(Reservation.CANCELLED, reservations.findOneById(id).orElseThrow().getStatus());
+    assertNull(preorders.order(id));
+    assertBoardState("14:00", "FREE");
+  }
+
+  @ParameterizedTest
+  @CsvSource({"SMALL,4,4,false,dashboard", "SMALL,4,4,true,detail", "MEDIUM,8,6,false,list", "MEDIUM,8,6,true,table",
+      "LARGE,15,12,false,table", "LARGE,15,12,true,dashboard", "VIP,8,8,false,detail", "VIP,8,8,true,list"})
+  void receivesConfirmedGuestsAndOpensTheSamePosTicket(TableKind kind, int capacity, int guests,
+      boolean withPreorder, String source) throws Exception {
+    String tableCode = "QA-RECEIVE-" + kind.name();
+    jdbc.update("update restaurant_tables set active=false");
+    jdbc.update("insert into restaurant_tables(code,table_type,table_kind,capacity,active) values (?,?,?,?,true)",
+        tableCode, kind.getLabel(), kind.name(), capacity);
+    var form = new ReservationForm();
+    form.setDate(TODAY);
+    form.setTime(LocalTime.of(14, 0));
+    form.setGuests(guests);
+    form.setPreferredKind(kind);
+    form.setGuestName("Khách kiểm thử tiếp nhận");
+    form.setGuestPhone("0901234567");
+    form.setConsentAccepted(true);
+    if (withPreorder) form.setPreorderQuantities(Map.of(dishId, 1));
+    var booking = bookings.create(form, withPreorder ? preorderBuyer() : null);
+    long bookingId = booking.getId();
+    String bookingPath = "/staff/reservations/" + bookingId;
+    String posPath = "/staff/orders/" + bookingId;
+    String boardPath = "/staff/tables?date=" + TODAY + "&guests=" + guests;
+    String returnPath = switch (source) {
+      case "table" -> boardPath;
+      case "list" -> "/staff/reservations?date=" + TODAY;
+      case "detail" -> bookingPath;
+      default -> "/staff/dashboard";
+    };
+    var previousOrder = preorders.order(bookingId);
+    assertEquals(withPreorder, previousOrder != null);
+    staff(post(bookingPath + "/status").param("status", "CONFIRMED").param("from", "detail"))
+        .andExpect(redirectedUrl(bookingPath)).andExpect(flash().attributeExists("notice"));
+    String due = reservations.findOneById(bookingId).orElseThrow().getDepositRemaining().toPlainString();
+    if (!"0".equals(due)) {
+      staff(post(bookingPath + "/deposit/record").param("amount", due).param("reference", "QA-RECEIVE-DEPOSIT"))
+          .andExpect(flash().attributeExists("notice"));
+    }
+    staff(post("/staff/shift/open").param("openingCash", "0")).andExpect(flash().attributeExists("notice"));
+    clock.at(TODAY.atTime(14, 0));
+    staff(get(returnPath)).andExpect(status().isOk())
+        .andExpect(content().string(containsString("name=\"status\" value=\"RECEIVE\"")));
+    staff(post(bookingPath + "/status").queryParam("from", source).queryParam("returnDate", TODAY.toString())
+        .queryParam("returnTime", "").queryParam("returnGuests", Integer.toString(guests)).param("status", "RECEIVE"))
+        .andExpect(redirectedUrl(returnPath)).andExpect(flash().attribute("notice", containsString("Đã nhận khách")));
+    staff(get(returnPath)).andExpect(status().isOk());
+    var seated = reservations.findOneById(bookingId).orElseThrow();
+    assertEquals(Reservation.SEATED, seated.getStatus());
+    assertEquals(TODAY.atTime(14, 0), seated.getCheckedInAt());
+    assertEquals(seated.getCheckedInAt(), seated.getSeatedAt());
+    assertEquals(tableCode, seated.getTable().getCode());
+    assertNotNull(seated.getServiceShift());
+
+    var dashboard = staff(get("/staff/dashboard")).andExpect(status().isOk()).andReturn();
+    assertEquals(1, ((StaffWorkspaceService.Dashboard) dashboard.getModelAndView().getModel().get("dashboard")).serving());
+    String row = "$['" + bookingId + "']";
+    staff(get("/staff/reservations/list-status").param("ids", Long.toString(bookingId)))
+        .andExpect(jsonPath(row + ".status").value("SEATED"))
+        .andExpect(jsonPath(row + ".receive.visible").value(false));
+    staff(get(bookingPath)).andExpect(content().string(containsString("href=\"" + posPath + "\"")))
+        .andExpect(content().string(not(containsString("data-reservation-receive"))));
+    String board = staff(get(boardPath)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+    int start = board.indexOf("data-label=\"" + tableCode + "\"");
+    assertTrue(start >= 0);
+    String card = board.substring(board.lastIndexOf("<article", start), board.indexOf("</article>", start));
+    assertTrue(card.contains("data-state=\"OCCUPIED\""));
+    assertTrue(card.contains("href=\"" + posPath + "\""));
+    assertFalse(card.contains("data-table-action=\"receive\""));
+    assertFalse(card.contains("data-table-action=\"reserve\""));
+    assertFalse(card.contains("data-table-action=\"walk-in\""));
+    staff(get("/staff/orders")).andExpect(content().string(containsString("href=\"" + posPath + "\"")));
+    staff(get(posPath)).andExpect(status().isOk()).andExpect(content().string(containsString("id=\"pos-menu-title\"")));
+    staff(post(posPath + "/items").param("dishId", dishId.toString()).param("quantity", "1")
+        .param("openIfNeeded", Boolean.toString(!withPreorder))).andExpect(flash().attributeExists("notice"));
+    var order = preorders.order(bookingId);
+    if (withPreorder) assertEquals(previousOrder.getId(), order.getId());
+    assertEquals(DiningOrder.DRAFT, order.getStatus());
+    assertEquals(withPreorder ? 2 : 1, order.getItemCount());
+    assertEquals(1L, id("select count(*) from dining_orders where reservation_id=" + bookingId));
+  }
+
+  @Test
   void keepsUpcomingSearchAndStatusAcrossReservationPages() throws Exception {
     for (int day = 1; day <= 21; day++) {
       var booking = new Reservation("T3L-PAGE-" + day, "Khách phân trang", "0901234567", null, null,
@@ -587,7 +698,7 @@ class StaffOperationsIntegrationTest {
   void staffListDefaultsToTodayAndSortsTableNumbersBeforePagination() throws Exception {
     jdbc.update("update restaurant_tables set code = 'Bàn 2' where id = ?", tableOne);
     jdbc.update("update restaurant_tables set code = 'Bàn 10' where id = ?", tableTwo);
-    jdbc.update("update restaurant_tables set code = '01VIP', table_type = 'Phòng VIP' where id = ?", smallTable);
+    jdbc.update("update restaurant_tables set code = '01VIP', table_type = 'Phòng VIP', capacity = 8 where id = ?", smallTable);
     var two = restaurantTables.findById(tableOne).orElseThrow();
     var ten = restaurantTables.findById(tableTwo).orElseThrow();
     var vip = restaurantTables.findById(smallTable).orElseThrow();
@@ -825,7 +936,7 @@ class StaffOperationsIntegrationTest {
     mvc.perform(post("/reservations").with(csrf()).param("guestName", "Khách chưa có chỗ").param("guestPhone", "0901234569")
         .param("date", TODAY.toString()).param("time", "14:00").param("guests", "3").param("consentAccepted", "true"))
         .andExpect(view().name("web/reservation-form"))
-        .andExpect(content().string(containsString("không còn bàn phù hợp trong khung giờ này")))
+        .andExpect(content().string(containsString("Không có bàn thường còn trống trong khung giờ này")))
         .andExpect(content().string(containsString("0901234569")));
     mvc.perform(post("/reservations").session(guest).with(csrf()).param("draft", draft)
         .param("guestName", "Khách kiểm thử sơ đồ").param("guestPhone", "0901234567").param("date", TODAY.toString())
@@ -879,14 +990,14 @@ class StaffOperationsIntegrationTest {
 
   @Test
   void approvingBuyerRescheduleStartsDepositCollectionAndKeepsPreorder() throws Exception {
-    jdbc.update("update restaurant_tables set table_type='Phòng VIP' where id=?", tableOne);
+    jdbc.update("update restaurant_tables set table_type='Phòng VIP', capacity=8 where id=?", tableOne);
     var customer = accounts.findByUsername("deposit-buyer").orElseGet(() -> accounts.save(
         UserAccount.customer("Khách VIP QA", "vip@example.test", "0922222222", "deposit-buyer", "unused")));
     var form = new ReservationForm();
     form.setDate(TODAY);
     form.setTime(LocalTime.of(14, 0));
     form.setGuests(3);
-    form.setTableId(tableOne);
+    form.setPreferredKind(TableKind.VIP);
     form.setGuestName(customer.getFullName());
     form.setGuestPhone(customer.getPhone());
     form.setGuestEmail(customer.getEmail());
@@ -973,12 +1084,12 @@ class StaffOperationsIntegrationTest {
 
   @Test
   void guestCannotBypassVipDepositAndLateTransferReleasesTableThenQueuesRefund() throws Exception {
-    jdbc.update("update restaurant_tables set table_type='Phòng VIP' where id=?", tableOne);
+    jdbc.update("update restaurant_tables set table_type='Phòng VIP', capacity=8 where id=?", tableOne);
     jdbc.update("update restaurant_tables set active=false where id=?", tableTwo);
     var session = new MockHttpSession();
     String receipt = mvc.perform(post("/reservations").session(session).with(csrf())
         .param("guestName", "Khách thử cọc").param("guestPhone", "0911111111")
-        .param("tableId", tableOne.toString()).param("date", TODAY.toString()).param("time", "14:00")
+        .param("preferredKind", "VIP").param("date", TODAY.toString()).param("time", "14:00")
         .param("guests", "3").param("consentAccepted", "true").param("depositAmount", "0"))
         .andExpect(redirectedUrlPattern("/reservations/confirmation?code=*")).andReturn().getResponse().getRedirectedUrl();
     long booking = id("select id from reservations");
@@ -1000,7 +1111,7 @@ class StaffOperationsIntegrationTest {
     assertEquals("CLOSED_TRANSFER_PENDING", saved.getDepositStatus());
     verifyDeposit(booking, "QA-LATE-CREDIT", "500000", true).andExpect(flash().attributeExists("notice"));
     assertEquals(new BigDecimal("500000"), reservations.findOneById(booking).orElseThrow().getRefundRemaining());
-    staff(post("/staff/reservations/" + booking + "/deposit/refund").param("amount", "500000").param("reference", "QA-LATE-REFUND"))
+    staff(post("/staff/reservations/" + booking + "/deposit/refund"))
         .andExpect(flash().attributeExists("notice"));
     assertEquals("REFUNDED", reservations.findOneById(booking).orElseThrow().getDepositStatus());
     assertBoardState("14:00", "FREE");
@@ -1008,7 +1119,7 @@ class StaffOperationsIntegrationTest {
 
   @Test
   void confirmedDepositIsAppliedOnceAndOnlyBalanceEntersTheCashShift() throws Exception {
-    jdbc.update("update restaurant_tables set table_type='Phòng VIP' where id=?", tableOne);
+    jdbc.update("update restaurant_tables set table_type='Phòng VIP', capacity=8 where id=?", tableOne);
     long booking = depositGuest(tableOne, "14:00", "QA-CASH-SPLIT");
     clock.at(TODAY.atTime(13, 45));
     staff(post("/staff/shift/open").param("openingCash", "0")).andExpect(flash().attributeExists("notice"));
@@ -1027,6 +1138,8 @@ class StaffOperationsIntegrationTest {
     assertEquals(1L, id("select count(*) from dining_payments"));
     assertEquals(250000L, id("select amount from dining_payments"));
     assertEquals(500000L, id("select deposit_applied from dining_payments"));
+    staff(get(order)).andExpect(content().string(not(containsString("id=\"pos-refund-title\""))));
+    staff(post(order + "/cash-refund")).andExpect(flash().attributeExists("error"));
     mvc.perform(get("/admin/revenue").with(user("admin").roles("ADMIN")).param("from", TODAY.toString()).param("to", TODAY.toString()))
         .andExpect(status().isOk()).andExpect(content().string(containsString("750.000 đ")));
     staff(post("/staff/shift/close").param("countedCash", "250000")).andExpect(flash().attributeExists("notice"));
@@ -1034,8 +1147,28 @@ class StaffOperationsIntegrationTest {
   }
 
   @Test
+  void invoiceEqualToDepositCollectsNothingAndHasNoRefund() throws Exception {
+    jdbc.update("update restaurant_tables set table_type='Phòng VIP', capacity=8 where id=?", tableOne);
+    long booking = depositGuest(tableOne, "14:00", "QA-EQUAL-DEPOSIT");
+    clock.at(TODAY.atTime(13, 45));
+    staff(post("/staff/shift/open").param("openingCash", "1000000")).andExpect(flash().attributeExists("notice"));
+    step(booking, "RECEIVE").andExpect(flash().attributeExists("notice"));
+    String order = "/staff/orders/" + booking;
+    staff(post(order + "/items").param("dishId", dishId.toString()).param("quantity", "2").param("openIfNeeded", "true"))
+        .andExpect(flash().attributeExists("notice"));
+    staff(post(order + "/finalize")).andExpect(flash().attributeExists("notice"));
+    staff(post(order + "/pay").param("method", "DEPOSIT").param("received", "true")).andExpect(flash().attributeExists("notice"));
+    staff(get(order)).andExpect(content().string(not(containsString("id=\"pos-refund-title\""))));
+    staff(post(order + "/cash-refund")).andExpect(flash().attributeExists("error"));
+    assertEquals(0L, id("select amount from dining_payments"));
+    assertEquals(500000L, id("select deposit_applied from dining_payments"));
+    assertEquals("APPLIED", reservations.findOneById(booking).orElseThrow().getDepositStatus());
+    staff(get("/staff/shift")).andExpect(content().string(containsString("data-expected-cash=\"1000000\"")));
+  }
+
+  @Test
   void depositCanCoverEntireBillAndExcessIsRefunded() throws Exception {
-    jdbc.update("update restaurant_tables set table_type='Phòng VIP' where id=?", tableOne);
+    jdbc.update("update restaurant_tables set table_type='Phòng VIP', capacity=8 where id=?", tableOne);
     long booking = depositGuest(tableOne, "14:00", "QA-EXCESS-CREDIT");
     enableSepay();
     clock.at(TODAY.atTime(13, 45));
@@ -1054,14 +1187,65 @@ class StaffOperationsIntegrationTest {
     assertEquals(0L, id("select amount from dining_payments"));
     assertEquals(250000L, id("select deposit_applied from dining_payments"));
     assertEquals(new BigDecimal("250000"), reservations.findOneById(booking).orElseThrow().getRefundRemaining());
-    staff(post("/staff/reservations/" + booking + "/deposit/refund").param("amount", "250000").param("reference", "QA-EXCESS-REFUND"))
-        .andExpect(flash().attributeExists("notice"));
-    assertEquals("REFUNDED", reservations.findOneById(booking).orElseThrow().getDepositStatus());
+    String detail = "/staff/reservations/" + booking;
+    String refund = order + "/cash-refund";
+    var pendingBooking = reservations.findOneById(booking).orElseThrow();
+    var buyer = accounts.findById(pendingBooking.getCustomerId()).orElseThrow();
+    var buyerIdentity = user(buyer.getUsername()).roles("BUYER");
+    mvc.perform(get("/account/reservations").param("tab", "past").with(buyerIdentity))
+        .andExpect(content().string(containsString("Cọc dư chờ hoàn")));
+    staff(get(detail)).andExpect(status().isOk())
+        .andExpect(content().string(containsString("Chờ hoàn 250.000 đ")))
+        .andExpect(content().string(containsString("Hoàn cọc dư tại POS")))
+        .andExpect(content().string(not(containsString(detail + "/deposit/refund"))));
+    staff(get(order)).andExpect(content().string(containsString("Xác nhận đã trả tiền mặt cho khách")));
+    staff(post(detail + "/deposit/refund")).andExpect(flash().attributeExists("error"));
+    long paymentShift = id("select shift_id from dining_payments");
+    staff(post("/staff/shift/close").param("countedCash", "0")).andExpect(flash().attributeExists("notice"));
+    staff(post(refund)).andExpect(redirectedUrl(order)).andExpect(flash().attributeExists("error"));
+    clock.at(TODAY.atTime(14, 15));
+    staff(post("/staff/shift/open").param("openingCash", "1000000")).andExpect(flash().attributeExists("notice"));
+    var start = new CountDownLatch(1);
+    try (var executor = Executors.newFixedThreadPool(2)) {
+      java.util.concurrent.Callable<Boolean> attempt = () -> {
+        start.await();
+        return staff(post(refund)).andExpect(redirectedUrl(order)).andReturn().getFlashMap().containsKey("notice");
+      };
+      var first = executor.submit(attempt);
+      var second = executor.submit(attempt);
+      start.countDown();
+      assertNotEquals(first.get(20, TimeUnit.SECONDS), second.get(20, TimeUnit.SECONDS));
+    }
+    var refunded = reservations.findOneById(booking).orElseThrow();
+    assertEquals("REFUNDED", refunded.getDepositStatus());
+    assertEquals(new BigDecimal("250000"), refunded.getDepositRefunded());
+    assertEquals(250000L, id("select cash_refund_amount from dining_payments"));
+    assertNotEquals(paymentShift, id("select cash_refund_shift_id from dining_payments"));
+    assertEquals(STAFF, jdbc.queryForObject("select cash_refunded_by from dining_payments", String.class));
+    assertEquals(TODAY.atTime(14, 15), jdbc.queryForObject("select cash_refunded_at from dining_payments", LocalDateTime.class));
+    staff(get(order)).andExpect(content().string(containsString("Đã hoàn bằng tiền mặt 250.000 đ")))
+        .andExpect(content().string(not(containsString("Xác nhận đã trả tiền mặt cho khách"))));
+    staff(get(order + "/receipt")).andExpect(content().string(containsString("Đã hoàn cọc dư bằng tiền mặt: 250.000 đ")));
+    mvc.perform(get("/account/reservations").param("tab", "past").with(buyerIdentity))
+        .andExpect(content().string(containsString("Cọc dư đã hoàn")));
+    mvc.perform(get("/account/invoices").with(buyerIdentity))
+        .andExpect(content().string(containsString("Cọc dư đã hoàn bằng tiền mặt")));
+    staff(get("/staff/shift")).andExpect(content().string(containsString("data-expected-cash=\"750000\"")))
+        .andExpect(content().string(containsString("Lịch sử hoàn cọc dư")));
+    var admin = user("admin").roles("ADMIN");
+    mvc.perform(get("/admin/shifts").with(admin).param("from", TODAY.toString()).param("to", TODAY.toString()))
+        .andExpect(content().string(containsString("750.000 đ")));
+    mvc.perform(get("/admin/revenue").with(admin).param("from", TODAY.toString()).param("to", TODAY.toString()))
+        .andExpect(content().string(containsString("250.000 đ")));
+    staff(post("/staff/shift/close").param("countedCash", "750000")).andExpect(flash().attributeExists("notice"));
+    assertEquals(0L, id("select cash_difference from staff_shifts where id=(select cash_refund_shift_id from dining_payments)"));
+    assertEquals(1, jdbc.queryForObject(
+        "select count(*) from reservation_emails where reservation_id=? and kind='DEPOSIT_REFUNDED'", Integer.class, booking));
   }
 
   @Test
   void customerCancellationRetainsOnlyTheConfiguredShare() throws Exception {
-    jdbc.update("update restaurant_tables set table_type='Phòng VIP' where id=?", tableOne);
+    jdbc.update("update restaurant_tables set table_type='Phòng VIP', capacity=8 where id=?", tableOne);
     long booking = depositGuest(tableOne, "14:00", "QA-CANCEL-CREDIT");
     var cancel = new ReservationCancellationForm();
     cancel.setReason("Đổi kế hoạch");
@@ -1073,12 +1257,16 @@ class StaffOperationsIntegrationTest {
     assertEquals("REFUND_PENDING", saved.getDepositStatus());
     assertEquals(new BigDecimal("250000"), saved.getRefundRemaining());
     assertEquals(new BigDecimal("250000"), saved.getDepositRetained());
+    staff(post("/staff/orders/" + booking + "/cash-refund")).andExpect(flash().attributeExists("error"));
+    staff(post("/staff/reservations/" + booking + "/deposit/refund")).andExpect(flash().attributeExists("notice"));
+    assertEquals(new BigDecimal("250000"), reservations.findOneById(booking).orElseThrow().getDepositRefunded());
+    assertEquals(0L, id("select count(*) from dining_payments"));
   }
 
   @Test
   void reschedulingToVipUsesExistingCreditAndNoShowClosesDepositOnlyOnce() throws Exception {
     jdbc.update("update restaurant_tables set table_type='Bàn lớn' where id=?", tableOne);
-    jdbc.update("update restaurant_tables set table_type='Phòng VIP' where id=?", tableTwo);
+    jdbc.update("update restaurant_tables set table_type='Phòng VIP', capacity=8 where id=?", tableTwo);
     long booking = createPhone("Khách đổi bàn QA", "14:00", tableOne, 3);
     Long ownerId = reservations.findOneById(booking).orElseThrow().getCustomer().getId();
     bookings.submitDepositReference(booking, ownerId, "QA-INITIAL-CREDIT");
@@ -1362,7 +1550,7 @@ class StaffOperationsIntegrationTest {
   @Test
   void protectsPendingInvoiceAndSettlesDiscountedBillFromDepositWithRefund() throws Exception {
     vouchers.save(null, voucher("LESS100", "FIXED", "100000"));
-    jdbc.update("update restaurant_tables set table_type='Phòng VIP' where id=?", tableOne);
+    jdbc.update("update restaurant_tables set table_type='Phòng VIP', capacity=8 where id=?", tableOne);
     long booking = depositGuest(tableOne, "14:00", "QA-VOUCHER-CREDIT");
     clock.at(TODAY.atTime(13, 45));
     staff(post("/staff/shift/open").param("openingCash", "0")).andExpect(flash().attributeExists("notice"));
@@ -1392,7 +1580,7 @@ class StaffOperationsIntegrationTest {
     assertEquals(150000L, id("select deposit_applied from dining_payments"));
     assertEquals(1L, id("select count(*) from voucher_usages where status='USED' and demo=false"));
     assertEquals(new BigDecimal("350000"), reservations.findOneById(booking).orElseThrow().getRefundRemaining());
-    staff(post("/staff/reservations/" + booking + "/deposit/refund").param("amount", "350000").param("reference", "QA-VOUCHER-REFUND"))
+    staff(post(order + "/cash-refund"))
         .andExpect(flash().attributeExists("notice"));
   }
 
@@ -1538,12 +1726,15 @@ class StaffOperationsIntegrationTest {
     staff(get("/staff/shift")).andExpect(status().isOk())
         .andExpect(content().string(containsString("800.000 đ")))
         .andExpect(content().string(containsString("2 ngày 2 giờ 15 phút")))
+        .andExpect(content().string(not(containsString("id=\"shift-retail\""))))
+        .andExpect(content().string(containsString("action=\"/staff/shift/close\"")))
         .andExpect(content().string(containsString("data-expected-cash=\"700000\"")));
     assertEquals("OPEN", jdbc.queryForObject("select status from staff_shifts", String.class));
     staff(post("/staff/shift/close").param("countedCash", "695000")).andExpect(flash().attributeExists("notice"));
     var shift = id("select id from staff_shifts");
     staff(get("/staff/shift").param("id", shift.toString()).param("status", "CLOSED")).andExpect(status().isOk())
         .andExpect(content().string(containsString("695.000 đ")))
+        .andExpect(content().string(not(containsString("id=\"shift-reconcile-title\""))))
         .andExpect(content().string(containsString("Thiếu 5.000 đ")));
     assertEquals(new BigDecimal("-5000"), jdbc.queryForObject("select cash_difference from staff_shifts", BigDecimal.class));
     assertEquals(new BigDecimal("500000"), jdbc.queryForObject("select cash_sales from staff_shifts", BigDecimal.class));

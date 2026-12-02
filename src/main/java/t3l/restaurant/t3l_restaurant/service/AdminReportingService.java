@@ -344,7 +344,8 @@ public class AdminReportingService {
                            JOIN dining_orders o ON o.id=p.order_id AND o.status='PAID'
                            WHERE p.shift_id=s.id AND p.payment_method='CASH'),0)
                + COALESCE((SELECT SUM(c.total_amount) FROM cash_sales c
-                           WHERE c.shift_id=s.id AND c.payment_method='CASH'),0) END AS expected
+                           WHERE c.shift_id=s.id AND c.payment_method='CASH'),0) END
+               - COALESCE((SELECT SUM(p.cash_refund_amount) FROM dining_payments p WHERE p.cash_refund_shift_id=s.id),0) AS expected
         """, " ORDER BY s.opened_at DESC,s.id DESC", args, page,
         (row, index) -> new ShiftRow(row.getLong("id"), row.getString("username"), row.getObject("opened_at", LocalDateTime.class),
             row.getObject("closed_at", LocalDateTime.class), row.getString("status"),

@@ -109,6 +109,36 @@ class ReservationLookupIntegrationTest {
     mvc.perform(get("/reservations/lookup").param("code", booking.getCode()).session(new MockHttpSession()))
         .andExpect(model().attributeDoesNotExist("reservation"));
   }
+  @Test void approvingAChangeRechecksAvailabilityOfTheSelectedTableKind() throws Exception {
+    var visit = new ReservationForm();
+    visit.setDate(date);
+    visit.setTime(LocalTime.of(18, 0));
+    visit.setGuests(2);
+    visit.setGuestName("Khách đặt phòng VIP");
+    visit.setGuestPhone("0901234567");
+    visit.setConsentAccepted(true);
+    visit.setPreferredKind(TableKind.VIP);
+    var booking = bookings.create(visit);
+    ids.add(booking.getId());
+    var form = change();
+    var request = management.requestChange(booking.getCode(), form);
+    tables.findByActiveTrueOrderByCodeAsc().stream().filter(table -> table.getKind() == TableKind.VIP)
+        .forEach(table -> occupy(table, form.getDate()));
+    var unavailable = assertThrows(BookingException.class,
+        () -> management.review(request.getId(), "APPROVE", "", "test-staff"));
+    assertTrue(unavailable.getMessage().contains("Phòng VIP"));
+    var unchanged = bookings.findByCode(booking.getCode());
+    assertEquals(date, unchanged.getReservationDate());
+    assertEquals(TableKind.VIP, unchanged.getTable().getKind());
+    assertEquals("PENDING", management.history(booking.getId()).getFirst().getStatus());
+    management.review(request.getId(), "REJECT", "Phòng VIP hiện đã kín", "test-staff");
+    var guest = new MockHttpSession();
+    verify(guest, booking.getCode());
+    mvc.perform(post("/reservations/lookup/" + booking.getCode() + "/change").session(guest).param("_csrf", csrf(guest))
+            .param("date", form.getDate().toString()).param("time", "18:00").param("guests", "2"))
+        .andExpect(status().isOk()).andExpect(content().string(containsString("Không có Phòng VIP còn trống")));
+  }
+
   @Test void changeIsOnlyAppliedAfterApprovalAndPreservesHistory() {
     var booking = book(LocalTime.of(18, 0)); var form = change(); form.setGuests(4); form.setPreferredArea("Phòng VIP");
     var request = management.requestChange(booking.getCode(), form);

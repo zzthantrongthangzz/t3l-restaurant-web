@@ -9,7 +9,9 @@
         <p th:text="${booking.guestName + ' · ' + booking.guestPhone}"></p>
         <p class="staff-request-created" th:text="${'Đã gửi: ' + #temporals.format(request.createdAt, 'dd/MM/yyyy HH:mm')}"></p>
         <div class="staff-request-schedules">
-          <div><span>Lịch hiện tại</span><strong th:text="${#temporals.format(booking.reservationDate, 'dd/MM/yyyy') + ' · ' + #temporals.format(booking.reservationTime, 'HH:mm') + ' · ' + booking.guestCount + ' khách'}"></strong><small th:text="${booking.table != null ? booking.table.code + ' · ' + booking.table.tableType : 'Chưa phân bàn'}"></small></div>
+          <div><span>Lịch hiện tại</span><strong th:text="${#temporals.format(booking.reservationDate, 'dd/MM/yyyy') + ' · ' + #temporals.format(booking.reservationTime, 'HH:mm') + ' · ' + booking.guestCount + ' khách'}"></strong>
+            <small th:text="${booking.table != null ? booking.table.code + ' · ' + booking.table.kind.label : 'Chưa phân bàn'}"></small>
+            <small th:if="${booking.tablePreferenceLabel != null}" th:text="${'Mong muốn: ' + booking.tablePreferenceLabel}"></small></div>
           <div th:if="${request.requestType == 'CHANGE'}"><span>Lịch đề nghị</span><strong th:text="${#temporals.format(request.requestedDate, 'dd/MM/yyyy') + ' · ' + #temporals.format(request.requestedTime, 'HH:mm') + ' · ' + request.requestedGuests + ' khách'}"></strong><small th:text="${'Ưu tiên: ' + (request.requestedArea != null and !request.requestedArea.isBlank() ? request.requestedArea : 'Để T3L sắp xếp')}"></small></div>
           <div th:if="${item.preorder != null}">
             <span>Giỏ món đề nghị</span>

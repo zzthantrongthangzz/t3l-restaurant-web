@@ -177,7 +177,7 @@ public class ReservationManagementService {
         && booking.getGuestCount() == form.getGuests() && Objects.equals(normalizeArea(booking.getPreferredArea()), area)) {
       throw new BookingException(null, "Thông tin mới chưa có thay đổi so với lịch hiện tại.");
     }
-    bookings.selectTable(active, start, end, form.getGuests(), area, booking.getId());
+    bookings.tableForCustomerChange(active, booking, start, end, form.getGuests(), area);
     return requests.saveAndFlush(new ReservationChangeRequest(booking, "CHANGE", form, form.getReason(), policy.now()));
   }
 
@@ -262,7 +262,7 @@ public class ReservationManagementService {
         var end = schedule.validateAndGetEnd(form.scheduleForm());
         var start = form.getDate().atTime(form.getTime());
         policy.requireProposedNotice(start);
-        var table = bookings.selectTable(active, start, end, form.getGuests(), normalizeArea(form.getPreferredArea()), bookingId);
+        var table = bookings.tableForCustomerChange(active, booking, start, end, form.getGuests(), normalizeArea(form.getPreferredArea()));
         booking.reschedule(table, form.getDate(), form.getTime(), end, form.getGuests(), form.getPreferredArea());
         bookings.repriceDeposit(booking);
       }

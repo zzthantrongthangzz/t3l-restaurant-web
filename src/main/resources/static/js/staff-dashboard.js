@@ -51,9 +51,9 @@ window.t3lPage.register(({ signal }) => {
   }
 
   dashboard.addEventListener('submit', event => {
-    const button = event.submitter;
     const form = event.target;
-    if (!form.matches('form[data-dashboard-action]') || !button || event.defaultPrevented) return;
+    if (!form.matches('form[data-dashboard-action]') || event.defaultPrevented) return;
+    const button = event.submitter ?? form.querySelector('button[type="submit"]');
     if (sending || source || button.disabled) {
       event.preventDefault();
       return;

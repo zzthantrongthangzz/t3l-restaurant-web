@@ -737,6 +737,8 @@ class CustomerAccountIntegrationTest {
   void googleBookingKeepsSelectionAndCanCreateBookingWithPhone() throws Exception {
     jdbc.update("insert into restaurant_tables(code, table_type, capacity, active) values (?, ?, ?, ?)",
         "GOOGLE-QA-TABLE", "Bàn nhỏ", 4, true);
+    jdbc.update("insert into restaurant_tables(code, table_type, capacity, active) values (?, ?, ?, ?)",
+        "GOOGLE-QA-VIP", "Phòng VIP", 8, true);
     var session = new MockHttpSession();
     String date = "2098-12-09";
     Long tableId = jdbc.queryForObject("select id from restaurant_tables where code='GOOGLE-QA-TABLE'", Long.class);
@@ -750,7 +752,7 @@ class CustomerAccountIntegrationTest {
         .andReturn().getModelAndView().getModel().get("bookingDraft");
     String start = mvc.perform(post("/reservations").session(session).with(csrf()).param("date", date)
         .param("draft", guestDraft).param("tableId", tableId.toString())
-        .param("time", "18:30").param("guests", "3").param("note", "Ghi chú của lịch Google")
+        .param("time", "18:30").param("guests", "3").param("_preferredKind", "on").param("preferredKind", "VIP").param("note", "Ghi chú của lịch Google")
         .param(quantityField, "3").param("preorderNote", "Để sốt riêng")
         .param("consentAccepted", "true").param("loginOnly", "true")).andReturn().getResponse().getRedirectedUrl();
     assertNotNull(start);
@@ -768,6 +770,7 @@ class CustomerAccountIntegrationTest {
     assertEquals(LocalDate.parse(date), resumed.getDate());
     assertEquals(LocalTime.of(18, 30), resumed.getTime());
     assertEquals(3, resumed.getGuests());
+    assertEquals("VIP", resumed.getPreferredKind().name());
     assertEquals("Google Guest", resumed.getGuestName());
     assertNull(resumed.getGuestPhone());
     assertEquals("Ghi chú của lịch Google", resumed.getNote());
@@ -776,9 +779,24 @@ class CustomerAccountIntegrationTest {
     assertEquals(identity.getEmail(), resumed.getGuestEmail());
     assertEquals(Map.of(dishId, 3), resumed.getPreorderQuantities());
     assertEquals("Để sốt riêng", resumed.getPreorderNote());
+    mvc.perform(post("/reservations/quote").session(session).with(csrf()).param("draft", draft)
+        .param("date", date).param("time", "18:30").param("guests", "3").param(quantityField, "3"))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.deposit").value("500000"));
+    mvc.perform(post("/reservations/quote").session(session).with(csrf()).param("draft", draft)
+        .param("date", date).param("time", "18:30").param("guests", "3").param("preferredKind", "").param(quantityField, "3"))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.deposit").value("210000"));
+    var unchecked = mvc.perform(post("/reservations").session(session).with(csrf()).param("draft", draft)
+        .param("_preferredKind", "on").param("choose", "true")
+        .param("date", date).param("time", "18:30").param("guests", "3").param(quantityField, "3"))
+        .andExpect(status().is3xxRedirection()).andReturn().getResponse().getRedirectedUrl();
+    var uncheckedDraft = (ReservationForm) mvc.perform(get(unchecked).session(session)).andExpect(status().isOk())
+        .andReturn().getModelAndView().getModel().get("form");
+    assertNull(uncheckedDraft.getPreferredKind());
     mvc.perform(post("/reservations").session(session).with(csrf()).param("draft", draft)
+        .param("_preferredKind", "on").param("preferredKind", "VIP")
         .param("tableId", tableId.toString())
         .param(quantityField, "3").param("preorderNote", "Để sốt riêng").param("preorderExpectedTotal", "300000")
+        .param("expectedDeposit", "500000")
         .param("date", date).param("time", "18:30").param("guests", "3")
         .param("guestName", resumed.getGuestName()).param("guestPhone", "0901234568")
         .param("guestEmail", identity.getEmail()).param("consentAccepted", "true"))
@@ -786,11 +804,14 @@ class CustomerAccountIntegrationTest {
     Long owner = profiles.findAccountIdByGoogleSubject(identity.getSubject()).orElseThrow();
     var saved = bookings.findByCustomerIdOrderByReservationDateAscReservationTimeAscIdAsc(owner).getFirst();
     assertEquals(identity.getEmail(), saved.getGuestEmail());
-    assertEquals(new java.math.BigDecimal("210000"), saved.getDepositAmount());
+    assertEquals(new java.math.BigDecimal("500000"), saved.getDepositAmount());
+    assertEquals("VIP", saved.getRequestedTableKind());
     var allocated = bookings.findOneById(saved.getId()).orElseThrow().getTable();
     assertNotNull(allocated);
+    assertEquals("GOOGLE-QA-VIP", allocated.getCode());
     assertTrue(allocated.getCapacity() >= saved.getGuestCount());
-    mvc.perform(get("/account/reservations").session(session)).andExpect(content().string(containsString(saved.getCode())));
+    mvc.perform(get("/account/reservations").session(session)).andExpect(content().string(containsString(saved.getCode())))
+        .andExpect(content().string(containsString("Phòng VIP")));
   }
 
   @Test

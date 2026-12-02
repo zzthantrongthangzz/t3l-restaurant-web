@@ -2,7 +2,7 @@
   <div class="booking-checkout-inner">
     <form id="booking-form" method="post" th:action="@{/reservations}" th:object="${form}"
         data-booking-flow data-preorder-picker data-booking-preorder
-        th:with="detailsErrors=${#fields.hasErrors('date') or #fields.hasErrors('time') or #fields.hasErrors('guests') or #fields.hasErrors('guestName') or #fields.hasErrors('guestPhone') or #fields.hasErrors('guestEmail') or #fields.hasErrors('note')},
+        th:with="detailsErrors=${#fields.hasErrors('date') or #fields.hasErrors('time') or #fields.hasErrors('guests') or #fields.hasErrors('preferredKind') or #fields.hasErrors('guestName') or #fields.hasErrors('guestPhone') or #fields.hasErrors('guestEmail') or #fields.hasErrors('note')},
           missingContact=${bookingProfileMissing and (#strings.isEmpty(form.guestName) or #strings.isEmpty(form.guestPhone))},
           mealErrors=${#fields.hasErrors('preorderQuantities') or #fields.hasErrors('preorderNote')},
           reviewing=${#fields.hasErrors('voucherCode') or #fields.hasErrors('consentAccepted') or #fields.hasErrors('expectedDeposit') or bookingResumeReview == true}"
@@ -42,9 +42,21 @@
                   <option th:each="slot : ${timeSlots}" th:value="${slot}" th:text="${#temporals.format(slot,'HH:mm')}"></option>
                 </select>
               </label>
-              <label>Số khách <input type="number" inputmode="numeric" step="1" th:field="*{guests}" min="1" th:max="${T(t3l.restaurant.t3l_restaurant.entity.TableKind).MAX_CAPACITY}" required /></label>
+              <label>Số khách <input type="number" inputmode="numeric" step="1" th:field="*{guests}" min="1" th:max="${bookingMaxGuests}" required /></label>
+              <div class="checkout-full">
+                <input type="hidden" name="_preferredKind" value="on" />
+                <label class="checkout-consent checkout-vip-choice">
+                  <input type="checkbox" name="preferredKind" value="VIP" th:checked="${form.preferredKind?.name() == 'VIP'}"
+                      aria-describedby="booking-table-hint booking-availability" th:attr="aria-invalid=${#fields.hasErrors('preferredKind')}" />
+                  <span>Tôi muốn đặt phòng VIP</span>
+                </label>
+                <p class="checkout-muted" id="booking-table-hint"
+                    th:text="${(bookingVipChoice.capacity > 0 ? 'Tối đa ' + bookingVipChoice.capacity + ' khách' : 'Phòng VIP tạm không phục vụ')
+                      + ' · Cọc từ ' + #numbers.formatInteger(bookingVipChoice.minimumDeposit,1,'POINT') + ' đ'}"></p>
+              </div>
             </div>
-            <p class="checkout-muted" id="booking-time-hint">Nhà hàng sẽ tự sắp xếp bàn phù hợp với số khách và giờ đến.</p>
+            <p class="checkout-muted" id="booking-time-hint">Chọn giờ đến còn khả dụng.</p>
+            <p class="checkout-feedback" id="booking-availability" role="status"></p>
           </section>
           <div class="checkout-card checkout-contact">
             <h3>Thông tin liên hệ</h3>
@@ -177,4 +189,5 @@
   <div><dt>Số khách</dt><dd data-booking-copy="guests" th:text="${form.guests != null ? form.guests + ' khách' : '—'}"></dd></div>
   <div><dt>Ngày đến</dt><dd data-booking-copy="date" th:text="${form.date != null ? #temporals.format(form.date,'dd/MM/yyyy') : '—'}"></dd></div>
   <div><dt>Giờ đến</dt><dd data-booking-copy="time" th:text="${form.time != null ? #temporals.format(form.time,'HH:mm') : '—'}"></dd></div>
+  <div><dt>Loại bàn mong muốn</dt><dd data-booking-copy="preferredKind" th:text="${form.preferredKind?.name() == 'VIP' ? 'Phòng VIP' : 'Tự động xếp bàn'}"></dd></div>
 </dl>

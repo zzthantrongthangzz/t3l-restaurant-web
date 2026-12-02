@@ -8,7 +8,7 @@
     <link rel="stylesheet" th:href="@{/css/home.css}" />
     <link rel="stylesheet" th:href="@{/css/preorder.css}" />
     <th:block th:replace="~{web/fragments/theme :: assets}"></th:block>
-    <link rel="stylesheet" th:href="@{/css/booking-checkout.css}" />
+    <link rel="stylesheet" th:href="@{/css/booking-checkout.css(v=vip-checkbox)}" />
   </head>
   <body class="home booking-checkout-page">
     <header th:replace="~{web/fragments/restaurant-shell :: header('reservation')}"></header>
@@ -16,6 +16,6 @@
     <footer th:replace="~{web/fragments/restaurant-shell :: footer}"></footer>
     <script th:replace="~{web/fragments/restaurant-shell :: navigation}"></script>
     <script data-page-script defer th:src="@{/js/preorder.js}"></script>
-    <script data-page-script defer th:src="@{/js/booking-checkout.js(v=input-validation)}"></script>
+    <script data-page-script defer th:src="@{/js/booking-checkout.js(v=vip-checkbox)}"></script>
   </body>
 </html>

@@ -319,7 +319,7 @@ public class WebController {
 
   @InitBinder("form")
   void protectTableSelection(WebDataBinder binder) {
-    binder.setDisallowedFields("tableId", "preferredArea", "preferredKind");
+    binder.setDisallowedFields("tableId", "preferredArea");
   }
 
   @PostMapping("/reservations")
@@ -329,6 +329,13 @@ public class WebController {
       @RequestParam(defaultValue = "false") boolean loginOnly, @RequestParam(defaultValue = "false") boolean choose,
       Model model, RedirectAttributes redirect) {
     UserAccount customer = customers.signedInCustomer(authentication);
+    if (draft != null && request.getParameter("preferredKind") == null && request.getParameter("_preferredKind") == null) {
+      var savedDraft = drafts.read(session, draft, customerId(customer));
+      if (savedDraft != null) form.setPreferredKind(savedDraft.getPreferredKind());
+    }
+    if (request.getParameter("_preferredKind") != null && form.getPreferredKind() != null && form.getPreferredKind() != TableKind.VIP) {
+      result.rejectValue("preferredKind", "booking.invalid", "Lựa chọn phòng VIP không hợp lệ. Vui lòng chọn lại.");
+    }
     boolean incompleteProfile = customer != null && customers.needsBookingProfile(customer);
     if (customer != null) {
       if (incompleteProfile) prefillMissingContact(form, customer);
@@ -432,6 +439,10 @@ public class WebController {
     model.addAttribute("bookingProfileMissing", customer != null && customers.needsBookingProfile(customer));
     model.addAttribute("today", reservationSchedule.today());
     model.addAttribute("timeSlots", rules.slots());
+    var tableChoices = reservationService.websiteTableChoices();
+    model.addAttribute("bookingVipChoice", tableChoices.stream().filter(choice -> choice.kind() == TableKind.VIP).findFirst().orElseThrow());
+    int maxCapacity = tableChoices.stream().mapToInt(ReservationService.TableChoice::capacity).max().orElse(0);
+    model.addAttribute("bookingMaxGuests", maxCapacity == 0 ? TableKind.MAX_CAPACITY : Math.min(maxCapacity, TableKind.MAX_CAPACITY));
     model.addAttribute("bookingZone", reservationSchedule.getTimeZone());
     model.addAttribute("depositRefundTerms", reservationService.depositRefundTerms());
     model.addAttribute("preorderCards", preorders.picker(form, null));

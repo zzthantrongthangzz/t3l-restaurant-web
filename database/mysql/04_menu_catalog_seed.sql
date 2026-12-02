@@ -68,10 +68,10 @@ INSERT INTO `restaurant_sections` (`id`, `kind`, `name`, `active`) VALUES
   (8,'MENU','Đồ uống',1);
 
 INSERT INTO `restaurant_tables` (`id`, `code`, `table_type`, `capacity`, `active`, `table_kind`) VALUES
-  (1,'VIP-01','Phòng VIP',30,1,'VIP'),
-  (2,'VIP-02','Phòng VIP',30,1,'VIP'),
-  (3,'VIP-03','Phòng VIP',30,1,'VIP'),
-  (4,'VIP-04','Phòng VIP',30,1,'VIP'),
+  (1,'VIP-01','Phòng VIP',8,1,'VIP'),
+  (2,'VIP-02','Phòng VIP',8,1,'VIP'),
+  (3,'VIP-03','Phòng VIP',8,1,'VIP'),
+  (4,'VIP-04','Phòng VIP',8,1,'VIP'),
   (5,'Bàn 005','Bàn nhỏ',4,1,'SMALL'),
   (6,'Bàn 006','Bàn nhỏ',4,1,'SMALL'),
   (7,'Bàn 007','Bàn nhỏ',4,1,'SMALL'),

@@ -43,12 +43,14 @@ public class StaffShiftService {
   private final EmployeeActivityService activity;
 
   public record Totals(long paidOrders, long directSales, long guests, BigDecimal cash,
-                       BigDecimal transfer, BigDecimal card, BigDecimal expectedCash) {
-    public BigDecimal getRevenue() { return cash.add(transfer).add(card); }
+                       BigDecimal transfer, BigDecimal card, BigDecimal depositApplied, BigDecimal cashRefunds,
+                       BigDecimal expectedCash) {
+    public BigDecimal getRevenue() { return cash.add(transfer).add(card).add(depositApplied); }
   }
 
   public record ShiftView(StaffShift current, StaffShift selected, Totals totals,
-                          List<CashSale> sales, List<DiningPayment> payments, Page<StaffShift> history) {}
+                          List<CashSale> sales, List<DiningPayment> payments, List<DiningPayment> refunds,
+                          Page<StaffShift> history) {}
   public record CurrentShift(Long id, String employee, LocalDateTime openedAt, long elapsedSeconds, Totals totals,
                              long transactionsToReview) {}
 
@@ -57,7 +59,8 @@ public class StaffShiftService {
     var shift = current(username);
     if (shift == null) return null;
     var totals = totals(shift, sales.findByShift_IdOrderByCreatedAtDesc(shift.getId()),
-        payments.findByShift_IdOrderByPaidAtDescIdDesc(shift.getId()));
+        payments.findByShift_IdOrderByPaidAtDescIdDesc(shift.getId()),
+        payments.findByCashRefundShift_IdOrderByCashRefundedAtDescIdDesc(shift.getId()));
     var employee = shift.getEmployee();
     String name = employee.getFullName();
     long elapsed = Duration.between(shift.getOpenedAt(), LocalDateTime.now(schedule.getClock())).toSeconds();
@@ -73,10 +76,11 @@ public class StaffShiftService {
         PageRequest.of(Math.clamp(page, 0, Integer.MAX_VALUE / HISTORY_PAGE_SIZE), HISTORY_PAGE_SIZE));
     StaffShift selected = selectedId == null ? current : shifts.findOneById(selectedId)
         .filter(shift -> admin || shift.getEmployee().getUsername().equals(username)).orElse(null);
-    if (selected == null) return new ShiftView(current, null, null, List.of(), List.of(), history);
+    if (selected == null) return new ShiftView(current, null, null, List.of(), List.of(), List.of(), history);
     var directSales = sales.findByShift_IdOrderByCreatedAtDesc(selected.getId());
     var received = payments.findByShift_IdOrderByPaidAtDescIdDesc(selected.getId());
-    return new ShiftView(current, selected, totals(selected, directSales, received), directSales, received, history);
+    var refunds = payments.findByCashRefundShift_IdOrderByCashRefundedAtDescIdDesc(selected.getId());
+    return new ShiftView(current, selected, totals(selected, directSales, received, refunds), directSales, received, refunds, history);
   }
 
   @Transactional(readOnly = true)
@@ -118,8 +122,9 @@ public class StaffShiftService {
     BigDecimal cash = validateMoney(countedCash, 18, "Tiền thực đếm");
     StaffShift shift = requireOpenShiftForUpdate(username);
     Totals totals = totals(shift, sales.findByShift_IdOrderByCreatedAtDesc(shift.getId()),
-        payments.findByShift_IdOrderByPaidAtDescIdDesc(shift.getId()));
-    shift.close(totals.cash(), totals.transfer().add(totals.card()), cash, LocalDateTime.now(schedule.getClock()));
+        payments.findByShift_IdOrderByPaidAtDescIdDesc(shift.getId()),
+        payments.findByCashRefundShift_IdOrderByCashRefundedAtDescIdDesc(shift.getId()));
+    shift.close(totals.cash(), totals.transfer().add(totals.card()), totals.cashRefunds(), cash, LocalDateTime.now(schedule.getClock()));
     activity.record("Kết ca", "SHIFT", shift.getId(), "Ca #" + shift.getId(),
         "Tiền dự kiến " + totals.expectedCash().toPlainString() + " đ · Tiền thực đếm "
             + cash.toPlainString() + " đ · Chênh lệch " + shift.getCashDifference().toPlainString() + " đ");
@@ -140,10 +145,13 @@ public class StaffShiftService {
         .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy tài khoản nhân viên."));
   }
 
-  private Totals totals(StaffShift shift, List<CashSale> directSales, List<DiningPayment> received) {
+  private Totals totals(StaffShift shift, List<CashSale> directSales, List<DiningPayment> received, List<DiningPayment> refunds) {
     BigDecimal cash = totalFor("CASH", directSales, received);
+    BigDecimal cashRefunds = refunds.stream().map(DiningPayment::getCashRefundAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+    BigDecimal depositApplied = received.stream().map(DiningPayment::getDepositApplied).reduce(BigDecimal.ZERO, BigDecimal::add);
     return new Totals(received.size(), directSales.size(), reservations.guestsServedByShift(shift.getId()), cash,
-        totalFor("TRANSFER", directSales, received), totalFor("CARD", directSales, received), shift.getOpeningCash().add(cash));
+        totalFor("TRANSFER", directSales, received), totalFor("CARD", directSales, received), depositApplied, cashRefunds,
+        shift.getOpeningCash().add(cash).subtract(cashRefunds));
   }
 
   private BigDecimal totalFor(String method, List<CashSale> directSales, List<DiningPayment> received) {

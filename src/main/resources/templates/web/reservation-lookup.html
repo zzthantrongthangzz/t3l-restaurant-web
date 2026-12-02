@@ -63,6 +63,7 @@
                 <div><dt>Ngày đến</dt><dd th:text="${#temporals.format(reservation.reservationDate, 'dd/MM/yyyy')}"></dd></div>
                 <div><dt>Giờ đến</dt><dd th:text="${#temporals.format(reservation.reservationTime, 'HH:mm') + (reservation.endsAt != null ? ' – ' + #temporals.format(reservation.endsAt, 'HH:mm') : '')}"></dd></div>
                 <div><dt>Số khách</dt><dd th:text="${reservation.guestCount + ' khách'}"></dd></div>
+                <div th:if="${reservation.tablePreferenceLabel != null}"><dt>Loại bàn mong muốn</dt><dd th:text="${reservation.tablePreferenceLabel}"></dd></div>
                 <div><dt>Bàn</dt><dd th:text="${reservation.table != null ? reservation.table.code + ' · ' + reservation.table.kind.label : 'Chờ sắp xếp'}"></dd></div>
               </dl>
               <details class="booking-detail-disclosure">

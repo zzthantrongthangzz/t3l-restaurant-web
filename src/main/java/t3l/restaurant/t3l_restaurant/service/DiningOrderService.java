@@ -53,6 +53,7 @@ public class DiningOrderService {
     public BigDecimal getExcess() {
       return payment == null ? booking.getAvailableDeposit().subtract(getDepositApplied()) : booking.getRefundRemaining();
     }
+    public boolean isPosRefundPending() { return pendingCashRefund(booking, order, payment); }
   }
   public record ServingTable(Reservation booking, DiningOrder order) {
     public String getStatus() { return order == null ? Reservation.SEATED : order.getStatus(); }
@@ -323,6 +324,33 @@ public class DiningOrderService {
   private void requireManualPaymentMethod(String method) {
     if ("CASH".equals(method) || "DEPOSIT".equals(method)) return;
     throw new BookingException(null, "Phương thức thanh toán không hợp lệ.");
+  }
+
+  private static boolean pendingCashRefund(Reservation booking, DiningOrder order, DiningPayment payment) {
+    return payment != null && DiningOrder.PAID.equals(order.getStatus()) && payment.getCashRefundedAt() == null
+        && Reservation.COMPLETED.equals(booking.getStatus()) && "REFUND_PENDING".equals(booking.getDepositStatus())
+        && payment.getAmount().signum() == 0
+        && booking.getRefundRemaining().signum() > 0
+        && booking.getRefundRemaining().compareTo(booking.getDepositPaid().subtract(payment.getDepositApplied())) == 0;
+  }
+
+  @PreAuthorize("hasAnyRole('STAFF', 'ADMIN') and #actor == authentication.name")
+  @Transactional(isolation = Isolation.READ_COMMITTED)
+  public void refundExcessCash(Long reservationId, String actor) {
+    var booking = lockBooking(reservationId);
+    var order = requireOrder(reservationId);
+    var payment = payments.findByOrder_Id(order.getId()).orElse(null);
+    if (payment != null && payment.getCashRefundedAt() != null) {
+      throw new BookingException(null, "Khoản cọc dư của hóa đơn này đã được hoàn tiền mặt.");
+    }
+    if (!pendingCashRefund(booking, order, payment)) {
+      throw new BookingException(null, "Hóa đơn này không có khoản cọc dư chờ hoàn tại POS.");
+    }
+    var shift = shifts.requireOpenShiftForUpdate(actor);
+    var due = booking.getRefundRemaining();
+    settlement.refundExcess(payment, booking, shift, due, actor, now());
+    activity.record("Hoàn cọc dư bằng tiền mặt", "DINING_ORDER", order.getId(), order.getInvoiceNumber(),
+        "Chi " + due.toPlainString() + " đ · Ca #" + shift.getId());
   }
 
   private DiningOrder draft(Long reservationId) {

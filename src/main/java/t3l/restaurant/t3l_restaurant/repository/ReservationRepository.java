@@ -23,6 +23,7 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long>,
   @EntityGraph(attributePaths = {"table"})
   java.util.Optional<Reservation> findByCode(String code);
 
+  @EntityGraph(attributePaths = "table")
   List<Reservation> findByCustomerIdOrderByReservationDateAscReservationTimeAscIdAsc(Long customerId);
 
   @Query("select r.id from Reservation r where r.code = :code")

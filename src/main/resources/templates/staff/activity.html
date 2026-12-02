@@ -52,7 +52,7 @@
               <a class="staff-link" th:if="${row.reservationId != null and order}"
                   th:href="@{/staff/orders/{id}(id=${row.reservationId})}" th:text="${label}"></a>
               <a class="staff-link" th:if="${shiftId != null}"
-                  th:href="@{/staff/shift(id=${shiftId})} + ${entry.targetType == 'CASH_SALE' ? '#sale-' + entry.targetId : ''}"
+                  th:href="@{/staff/shift(id=${shiftId})}"
                   th:text="${label}"></a>
               <a class="staff-link" th:if="${row.tableCode != null}"
                   th:href="@{/staff/tables(table=${row.tableCode})}" th:text="${label}"></a>

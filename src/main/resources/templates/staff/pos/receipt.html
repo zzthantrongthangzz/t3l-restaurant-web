@@ -69,6 +69,9 @@
         <th:block th:if="${paid}">
           <p th:text="${payment.methodLabel + ' · ' + #temporals.format(payment.paidAt, 'dd/MM/yyyy HH:mm')}"></p>
           <p th:text="${'Đã thu tại bàn: ' + #numbers.formatInteger(payment.amount, 1, 'POINT') + ' đ'}"></p>
+          <p th:if="${view.posRefundPending}" th:text="${'Chờ hoàn cọc dư bằng tiền mặt: ' + #numbers.formatInteger(view.excess, 1, 'POINT') + ' đ'}"></p>
+          <p th:if="${payment.cashRefundedAt != null}" th:text="${'Đã hoàn cọc dư bằng tiền mặt: '
+              + #numbers.formatInteger(payment.cashRefundAmount, 1, 'POINT') + ' đ'}"></p>
         </th:block>
         <p th:if="${!paid and !showQr and view.balance.signum() > 0}">Vui lòng liên hệ nhân viên để thanh toán.</p>
         <p>Cảm ơn và hẹn gặp lại!</p>

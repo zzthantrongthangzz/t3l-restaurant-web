@@ -132,7 +132,8 @@ class ReservationIntegrationTest {
   void concurrentRequestsCannotClaimTheLastTableTwice() throws Exception {
     var active = tables.findByActiveTrueOrderByCodeAsc();
     assertFalse(active.isEmpty());
-    Long remainingId = active.stream().filter(table -> table.getCapacity() >= 2).findFirst().orElseThrow().getId();
+    Long remainingId = active.stream().filter(table -> table.getKind() != TableKind.VIP && table.getCapacity() >= 2)
+        .findFirst().orElseThrow().getId();
     active.stream().filter(table -> !table.getId().equals(remainingId))
         .forEach(table -> occupy(table, LocalTime.of(18, 0)));
     var ready = new CountDownLatch(8);
@@ -144,7 +145,7 @@ class ReservationIntegrationTest {
         try {
           return book(LocalTime.of(18, 0), 2, "");
         } catch (BookingException unavailable) {
-          assertNull(unavailable.getField());
+          assertEquals("preferredKind", unavailable.getField());
           return null;
         }
       })).toList();

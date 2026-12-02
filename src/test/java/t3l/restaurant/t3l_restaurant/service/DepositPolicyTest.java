@@ -14,8 +14,8 @@ class DepositPolicyTest {
     assertEquals(BigDecimal.ZERO, policy.required(table("Bàn thường", 4), BigDecimal.ZERO));
     assertEquals(new BigDecimal("70001"), policy.required(table("Bàn thường", 4), new BigDecimal("100001")));
     assertEquals(new BigDecimal("300000"), policy.required(table("Sảnh chính", 9), BigDecimal.ZERO));
-    assertEquals(new BigDecimal("500000"), policy.required(table("Phòng VIP", 4), new BigDecimal("100001")));
-    assertEquals(new BigDecimal("630000"), policy.required(table("Phòng VIP", 4), new BigDecimal("900000")));
+    assertEquals(new BigDecimal("500000"), policy.required(table("Phòng VIP", 8), new BigDecimal("100001")));
+    assertEquals(new BigDecimal("630000"), policy.required(table("Phòng VIP", 8), new BigDecimal("900000")));
   }
 
   private RestaurantTable table(String area, int capacity) {

@@ -23,7 +23,8 @@
           <div class="account-record-meta">
             <p class="account-record-title"><time th:attr="datetime=${booking.startsAt}"
                 th:text="${#temporals.format(booking.reservationDate, 'dd/MM/yyyy') + ' · ' + #temporals.format(booking.reservationTime, 'HH:mm')}"></time></p>
-            <p class="account-muted" th:text="${booking.guestCount + ' khách · ' + booking.code}"></p>
+            <p class="account-muted" th:text="${booking.guestCount + ' khách'
+                + (booking.table != null ? ' · ' + booking.table.kind.label : '') + ' · ' + booking.code}"></p>
           </div>
           <div class="account-record-actions">
             <span class="account-status" th:attr="data-status=${booking.status}" th:text="${booking.statusLabel}"></span>
@@ -50,6 +51,10 @@
             <div>
               <dt>Còn lại</dt>
               <dd th:text="${#numbers.formatInteger(summary.balance, 1, 'POINT') + ' đ'}"></dd>
+            </div>
+            <div th:if="${summary.status == 'PAID' and booking.status == 'COMPLETED' and booking.depositRefund.signum() > 0}">
+              <dt th:text="${booking.refundRemaining.signum() > 0 ? 'Cọc dư chờ hoàn' : 'Cọc dư đã hoàn'}"></dt>
+              <dd th:text="${#numbers.formatInteger(booking.refundRemaining.signum() > 0 ? booking.refundRemaining : booking.depositRefunded, 1, 'POINT') + ' đ'}"></dd>
             </div>
           </dl>
           <details class="booking-history-order"

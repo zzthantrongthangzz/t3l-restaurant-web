@@ -39,7 +39,11 @@
             <dl class="staff-shift-cash-summary">
               <div><dt>Tiền đầu ca</dt><dd th:text="${#numbers.formatInteger(shift.openingCash, 1, 'POINT') + ' đ'}"></dd></div>
               <div><dt>Tiền mặt theo sổ</dt><dd th:text="${#numbers.formatInteger(totals.expectedCash, 1, 'POINT') + ' đ'}"></dd>
-                <small>Tiền đầu ca + tiền mặt đã thu</small></div>
+                <small>Tiền đầu ca + tiền mặt đã thu − cọc dư đã hoàn bằng tiền mặt</small></div>
+              <div th:if="${totals.depositApplied.signum() > 0}"><dt>Cọc đã khấu trừ vào hóa đơn</dt>
+                <dd th:text="${#numbers.formatInteger(totals.depositApplied, 1, 'POINT') + ' đ'}"></dd></div>
+              <div th:if="${totals.cashRefunds.signum() > 0}"><dt>Chi hoàn cọc dư bằng tiền mặt</dt>
+                <dd th:text="${#numbers.formatInteger(totals.cashRefunds, 1, 'POINT') + ' đ'}"></dd></div>
               <div th:if="${shift.countedCash != null}"><dt>Tiền mặt thực đếm</dt><dd th:text="${#numbers.formatInteger(shift.countedCash, 1, 'POINT') + ' đ'}"></dd></div>
               <div th:if="${shift.cashDifference != null}"><dt>Chênh lệch cuối ca</dt>
                 <dd><span th:replace="~{::cashDifference(${shift.cashDifference})}"></span></dd></div>
@@ -64,7 +68,7 @@
             </div>
           </section>
 
-          <section class="staff-panel" aria-labelledby="shift-retail">
+          <section class="staff-panel" th:if="${opsBase == '/admin'}" aria-labelledby="shift-retail">
             <div class="staff-panel-heading"><h2 id="shift-retail">Bán lẻ ngoài hóa đơn bàn</h2>
               <span class="staff-result-count" th:text="${totals.directSales + ' khoản'}"></span></div>
             <details class="staff-disclosure staff-shift-add-sale" th:if="${ownOpen}">
@@ -93,10 +97,10 @@
               </table>
             </div>
           </section>
-          </div>
 
-          <section class="staff-panel staff-form-narrow" th:if="${ownOpen}">
-            <h2>Đối soát và kết ca</h2>
+          <section class="staff-panel staff-shift-close" th:if="${ownOpen}"
+                   th:classappend="${opsBase == '/admin' ? 'staff-form-narrow' : ''}" aria-labelledby="shift-reconcile-title">
+            <h2 id="shift-reconcile-title">Đối soát và kết ca</h2>
             <form class="staff-form staff-shift-reconcile" th:action="@{${opsBase + '/shift/close'}}" method="post"
                   data-shift-close th:attr="data-expected-cash=${totals.expectedCash.toPlainString()}">
               <div class="staff-shift-cash-reference"><span>Tiền mặt theo sổ</span>
@@ -121,6 +125,22 @@
                 <button type="submit" class="staff-button" value="close-shift">Xác nhận kết ca</button>
               </form>
             </dialog>
+          </section>
+          </div>
+          <section class="staff-panel" th:unless="${view.refunds.isEmpty()}" aria-labelledby="shift-refunds">
+            <h2 id="shift-refunds">Lịch sử hoàn cọc dư</h2>
+            <div class="staff-table-wrap">
+              <table class="staff-table staff-ledger-table">
+                <thead><tr><th scope="col">Hóa đơn</th><th scope="col">Hoàn lúc</th><th scope="col">Người thực hiện</th><th scope="col">Tiền mặt đã chi</th></tr></thead>
+                <tbody><tr th:each="refund : ${view.refunds}">
+                  <td data-label="Hóa đơn"><a class="staff-link" th:href="@{${opsBase + '/orders/{id}'}(id=${refund.order.reservation.id})}"
+                      th:text="${refund.order.invoiceNumber}"></a></td>
+                  <td data-label="Hoàn lúc"><time th:datetime="${refund.cashRefundedAt}" th:text="${#temporals.format(refund.cashRefundedAt, 'dd/MM/yyyy · HH:mm')}"></time></td>
+                  <td data-label="Người thực hiện" th:text="${refund.cashRefundedBy}"></td>
+                  <td data-label="Tiền mặt đã chi" class="staff-ledger-amount" th:text="${#numbers.formatInteger(refund.cashRefundAmount, 1, 'POINT') + ' đ'}"></td>
+                </tr></tbody>
+              </table>
+            </div>
           </section>
         </th:block>
 

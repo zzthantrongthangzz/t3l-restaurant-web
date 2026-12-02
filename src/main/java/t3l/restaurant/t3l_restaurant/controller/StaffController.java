@@ -258,6 +258,7 @@ public class StaffController {
         : Math.max(0, java.time.Duration.between(booking.getSeatedAt(),
             booking.getCompletedAt() == null ? LocalDateTime.now(schedule.getClock()) : booking.getCompletedAt()).getSeconds()));
     model.addAttribute("order", view.order());
+    model.addAttribute("posRefundPending", view.isPosRefundPending());
     model.addAttribute("depositPaymentStatus", paymentIntents.depositStatus(booking));
     model.addAttribute("depositCheckout", booking.isDepositOutstanding() ? paymentIntents.depositCheckout(id) : null);
     model.addAttribute("sepayReviews", paymentVerification.reviews(id, PaymentIntent.DEPOSIT));
@@ -272,7 +273,7 @@ public class StaffController {
   }
 
   @PostMapping("/reservations/{id}/status")
-  public String status(@PathVariable Long id, @RequestParam String status,
+  public String status(@PathVariable Long id, @RequestParam(defaultValue = "") String status,
       @RequestParam(defaultValue = "") String from,
       @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate returnDate,
       @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.TIME) LocalTime returnTime,
@@ -287,14 +288,20 @@ public class StaffController {
     };
     if ("table".equals(from)) keepBoardFilters(redirect, returnDate, returnTime, returnGuests);
     if ("list".equals(from)) {
-      if (returnDate != null) redirect.addAttribute("date", returnDate);
+      if (returnDate != null) redirect.addAttribute("date", returnDate.toString());
       Map.of("status", "returnStatus", "q", "returnQuery", "scope", "returnScope", "sort", "returnSort")
           .forEach((name, parameter) -> {
             String value = request.getParameter(parameter);
             if (value != null && !value.isBlank()) redirect.addAttribute(name, value);
           });
     }
-    return action(redirect, target, "Đã cập nhật lượt đặt bàn.", () -> bookings.staffStatus(id, status, actor.getName()));
+    boolean receiving = "RECEIVE".equals(status) || Reservation.SEATED.equals(status);
+    return action(redirect, target, receiving ? "Đã nhận khách và chuyển bàn sang đang phục vụ." : "Đã cập nhật lượt đặt bàn.", () -> {
+      if (status.isBlank()) throw new BookingException(null, "Chưa chọn thao tác cho lượt đặt bàn. Vui lòng thử lại.");
+      if (!bookings.staffStatus(id, status, actor.getName())) {
+        throw new BookingException(null, "Lượt đặt đã hết hạn thanh toán cọc và bàn đã được giải phóng.");
+      }
+    });
   }
 
   @GetMapping("/reservations/{id}/payment-status")
@@ -317,10 +324,9 @@ public class StaffController {
   }
 
   @PostMapping("/reservations/{id}/deposit/refund")
-  public String refundDeposit(@PathVariable Long id, @RequestParam BigDecimal amount, @RequestParam String reference,
-      Authentication actor, RedirectAttributes redirect) {
+  public String refundDeposit(@PathVariable Long id, Authentication actor, RedirectAttributes redirect) {
     return action(redirect, RESERVATIONS + "/" + id, "Đã ghi nhận hoàn tiền cọc.",
-        () -> bookings.refundDeposit(id, amount, reference, actor.getName()));
+        () -> bookings.refundDeposit(id, actor.getName()));
   }
 
   @PostMapping("/reservations/{id}/sepay-review")
@@ -539,6 +545,12 @@ public class StaffController {
         () -> orders.collect(id, method, reference, received, tendered, expectedBalance, !manualAdminTransfer, actor.getName()));
   }
 
+  @PostMapping("/orders/{id}/cash-refund")
+  public String cashRefund(@PathVariable Long id, Authentication actor, RedirectAttributes redirect) {
+    return action(redirect, ORDERS + "/" + id, "Đã ghi nhận trả tiền mặt cho khách.",
+        () -> orders.refundExcessCash(id, actor.getName()));
+  }
+
   @PostMapping("/orders/{id}/payment-intent")
   public String createInvoicePayment(@PathVariable Long id, Authentication actor, RedirectAttributes redirect) {
     return action(redirect, ORDERS + "/" + id, "Đã tạo QR cho số tiền còn phải thanh toán.",
@@ -586,8 +598,10 @@ public class StaffController {
       model.addAttribute("shiftAcrossDays", selected.getClosedAt() == null
           && selected.getOpenedAt().toLocalDate().isBefore(until.toLocalDate()));
     }
-    model.addAttribute("dishes", dishes.findByAvailableTrueOrderByCategoryNameAscNameAsc());
-    model.addAttribute("saleForm", new CashSaleForm());
+    if ("/admin".equals(operationsBase())) {
+      model.addAttribute("dishes", dishes.findByAvailableTrueOrderByCategoryNameAscNameAsc());
+      model.addAttribute("saleForm", new CashSaleForm());
+    }
     return "staff/shift";
   }
 

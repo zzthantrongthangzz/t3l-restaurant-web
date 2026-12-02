@@ -224,7 +224,7 @@ class ChatWebIntegrationTest {
     var availabilitySession = new MockHttpSession();
     var unavailable = mvc.perform(post("/chat/messages").session(availabilitySession).with(csrf()).contentType(MediaType.APPLICATION_JSON)
         .content(json.writeValueAsString(availability))).andExpect(status().isOk()).andExpect(jsonPath("$.draft").value(false))
-        .andExpect(jsonPath("$.text").value(containsString("không còn bàn phù hợp")))
+        .andExpect(jsonPath("$.text").value(containsString("bàn thường còn trống")))
         .andExpect(jsonPath("$.times.length()").value(3)).andReturn();
     var alternative = json.readTree(unavailable.getResponse().getContentAsString()).path("times").get(0);
     assertThat(alternative.path("label").asText()).matches("\\d{2}/\\d{2}/\\d{4} · \\d{2}:\\d{2}");
@@ -243,7 +243,7 @@ class ChatWebIntegrationTest {
     var dessert = dish("Chè sen QA", "Tráng miệng", 30_000, true);
     var soldOut = dish("Gà hấp đã hết", "Món chính", 1_000, false);
     var vip = new RestaurantTable();
-    vip.configure("CHAT-PLAN-VIP", "Phòng VIP", "VIP", 30, true);
+    vip.configure("CHAT-PLAN-VIP", "Phòng VIP", "VIP", 8, true);
     tables.save(vip);
     var standard = new RestaurantTable();
     standard.configure("CHAT-PLAN-M", "Sảnh chính", "MEDIUM", 8, true);
@@ -319,14 +319,14 @@ class ChatWebIntegrationTest {
 
     var booking = post("/reservations").session(session).with(identity).with(csrf()).param("draft", draft)
         .param("date", day.toString()).param("time", "19:00").param("guests", "6").param("consentAccepted", "true")
-        .param("preferredKind", "VIP").param("expectedDeposit", "100");
+        .param("preferredKind", "").param("expectedDeposit", "100");
     draftForm.getPreorderQuantities().forEach((id, quantity) -> booking.param("preorderQuantities[" + id + "]", quantity.toString()));
     mvc.perform(booking).andExpect(status().isOk()).andExpect(model().attributeHasFieldErrors("form", "expectedDeposit"));
     assertThat(reservations.count()).isEqualTo(before);
 
     var accepted = post("/reservations").session(session).with(identity).with(csrf()).param("draft", draft)
         .param("date", day.toString()).param("time", "19:00").param("guests", "6").param("consentAccepted", "true")
-        .param("preferredKind", "VIP").param("expectedDeposit", draftForm.getExpectedDeposit().toPlainString());
+        .param("preferredKind", "").param("expectedDeposit", draftForm.getExpectedDeposit().toPlainString());
     draftForm.getPreorderQuantities().forEach((id, quantity) -> accepted.param("preorderQuantities[" + id + "]", quantity.toString()));
     var redirect = mvc.perform(accepted).andExpect(status().is3xxRedirection()).andReturn().getResponse().getRedirectedUrl();
     assertThat(redirect).startsWith("/reservations/confirmation?code=");

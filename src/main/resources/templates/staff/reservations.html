@@ -61,7 +61,7 @@
             <tbody>
               <tr th:each="booking : ${results.content}"
                   th:with="row=${reservationRows.get(booking.id)},reviewId=${reviewByBooking.get(booking.id)},
-                           listAction=@{${opsBase + '/reservations/{id}/status'}(id=${booking.id},from='list',returnDate=${date},returnStatus=${status},returnQuery=${q},returnScope=${scope},returnSort=${reservationSort})}"
+                           listAction=@{${opsBase + '/reservations/{id}/status'}(id=${booking.id},from='list',returnDate=${date?.toString()},returnStatus=${status},returnQuery=${q},returnScope=${scope},returnSort=${reservationSort})}"
                   th:attr="data-reservation-row=${booking.id}" th:classappend="${reviewId != null ? 'has-pending-review' : ''}">
                 <td data-label="Khách / mã đặt"><div class="staff-reservation-cell">
                   <strong th:text="${booking.guestName}"></strong>
@@ -90,14 +90,16 @@
                 <td data-label="Thao tác"><div class="staff-reservation-row-actions">
                   <form data-list-action="confirm" th:hidden="${!row.confirm.visible}"
                         th:action="${listAction}" method="post" data-partial-submit>
-                    <button class="staff-button" name="status" value="CONFIRMED" th:disabled="${!row.confirm.enabled}"
+                    <input type="hidden" name="status" value="CONFIRMED" />
+                    <button class="staff-button" type="submit" th:disabled="${!row.confirm.enabled}"
                         th:attr="aria-describedby=${'confirm-note-' + booking.id}">Xác nhận đặt bàn</button>
                     <small class="staff-action-reason" th:id="${'confirm-note-' + booking.id}"
                         th:hidden="${row.confirm.enabled or #strings.isEmpty(row.confirm.reason)}" th:text="${row.confirm.reason}"></small>
                   </form>
                   <form data-list-action="receive" th:hidden="${!row.receive.visible}"
                         th:action="${listAction}" method="post" data-partial-submit>
-                    <button class="staff-button is-outline" name="status" value="RECEIVE" th:disabled="${!row.receive.enabled}"
+                    <input type="hidden" name="status" value="RECEIVE" />
+                    <button class="staff-button is-outline" type="submit" data-reservation-receive th:disabled="${!row.receive.enabled}"
                         th:attr="aria-describedby=${'receive-note-' + booking.id},data-confirm=${row.receive.enabled and !#strings.isEmpty(row.receive.reason) ? row.receive.reason : null}">Nhận khách &amp; bàn</button>
                     <small class="staff-action-reason" th:id="${'receive-note-' + booking.id}"
                         th:hidden="${row.receive.enabled or #strings.isEmpty(row.receive.reason)}" th:text="${row.receive.reason}"></small>

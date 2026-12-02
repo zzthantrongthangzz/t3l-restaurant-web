@@ -179,8 +179,10 @@ window.t3lPage.register(({ signal, state }) => {
     error.className = 'staff-notice is-error';
     error.dataset.dialogError = '';
     error.setAttribute('role', 'alert');
+    error.tabIndex = -1;
     error.textContent = message;
     content.prepend(error);
+    error.focus({ preventScroll: true });
   }
   for (const button of statusFilters) {
     button.addEventListener('click', () => {
@@ -199,6 +201,7 @@ window.t3lPage.register(({ signal, state }) => {
     }
     pendingRead?.abort();
     const request = new AbortController();
+    const receiving = body?.get('status') === 'RECEIVE';
     pendingRead = body ? null : request;
     if (body) writing = true;
     grid.setAttribute('aria-busy', 'true');
@@ -230,7 +233,9 @@ window.t3lPage.register(({ signal, state }) => {
       if (quiet && dialog.open) return;
 
       const focusedCard = (selectedButton || document.activeElement).closest('.table-board-card');
-      if (dialog.open) dialog.close();
+      const keepArrivalOpen = receiving && dialog.open && focusedCard;
+      const error = nextMessages.querySelector('[role="alert"]')?.textContent;
+      if (dialog.open && !keepArrivalOpen) dialog.close();
       grid.replaceChildren(...nextGrid.children);
       cards = [...grid.querySelectorAll('.table-board-card')];
       board.querySelector('[data-board-open-shift]').hidden = page.querySelector('[data-board-open-shift]').hidden;
@@ -248,9 +253,22 @@ window.t3lPage.register(({ signal, state }) => {
       appliedSchedule = scheduleValues();
       applyFilters();
       if (!quiet) messages.replaceChildren(...nextMessages.childNodes);
-      if (focusedCard) {
-        cards.find(card => card.dataset.label === focusedCard.dataset.label && !card.hidden)
-          ?.querySelector('[data-select-table]').focus({ preventScroll: true });
+      const updatedCard = focusedCard && cards.find(card => card.dataset.label === focusedCard.dataset.label);
+      if (keepArrivalOpen && updatedCard) {
+        if (updatedCard.hidden && statusFilter && updatedCard.dataset.state === 'OCCUPIED') {
+          statusFilter = '';
+          applyFilters();
+        }
+        selectedButton = updatedCard.querySelector('[data-select-table]');
+        selectedButton.setAttribute('aria-pressed', 'true');
+        showTableActions();
+        if (error) showDialogError(error);
+        else content.querySelector('[data-table-action="checkout"]')?.focus();
+      } else {
+        if (dialog.open) dialog.close();
+        if (updatedCard && !updatedCard.hidden) {
+          updatedCard.querySelector('[data-select-table]').focus({ preventScroll: true });
+        }
       }
       if (!body && !fromHistory && !quiet && url.href !== location.href) window.t3lPage.recordInline(url);
     } catch {
@@ -262,7 +280,7 @@ window.t3lPage.register(({ signal, state }) => {
       const message = body
         ? 'Không nhận được kết quả. Hãy làm mới sơ đồ để kiểm tra trạng thái trước khi thử lại.'
         : 'Không thể cập nhật sơ đồ bàn. Vui lòng thử lại.';
-      if (bookingStep && dialog.open) {
+      if ((bookingStep || receiving) && dialog.open) {
         showDialogError(message);
         return;
       }

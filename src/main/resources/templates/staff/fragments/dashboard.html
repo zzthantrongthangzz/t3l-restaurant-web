@@ -54,7 +54,8 @@
         data-dashboard-booking=${booking.id},data-guest=${booking.guestName},data-code=${booking.code},
         data-guests=${booking.guestCount},data-table=${booking.table != null ? booking.table.code : 'Chưa phân bàn'}">
     <input type="hidden" name="from" value="dashboard" />
-    <button class="staff-button" type="submit" name="status" th:disabled="${!action.enabled}" th:attr="aria-describedby=${reasonId}"
+    <input type="hidden" name="status" th:value="${receiving ? 'RECEIVE' : 'CONFIRMED'}" />
+    <button class="staff-button" type="submit" th:disabled="${!action.enabled}" th:attr="aria-describedby=${reasonId}"
         th:value="${receiving ? 'RECEIVE' : 'CONFIRMED'}" th:text="${receiving ? 'Nhận khách & bàn' : 'Xác nhận đặt bàn'}"></button>
     <small class="staff-action-reason" th:id="${reasonId}" data-dashboard-action-reason
         th:hidden="${action.enabled or #strings.isEmpty(action.reason)}" th:text="${action.reason}"></small>

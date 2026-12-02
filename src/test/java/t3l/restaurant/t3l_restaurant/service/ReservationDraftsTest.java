@@ -20,16 +20,21 @@ class ReservationDraftsTest {
 
     var resumed = drafts.read(session, draft, 1L);
     assertEquals("Private draft", resumed.getNote());
-    assertNull(resumed.getPreferredKind());
+    assertEquals(TableKind.VIP, resumed.getPreferredKind());
     assertNull(resumed.getPreferredArea());
     assertNull(drafts.read(session, draft, 2L));
     assertNull(drafts.read(session, draft, null));
     assertNull(drafts.read(new MockHttpSession(), draft, 1L));
 
     form.setNote("Updated draft");
+    form.setPreferredKind(null);
     assertNotEquals(draft, drafts.save(session, form, 2L, draft));
-    assertEquals("Private draft", drafts.read(session, draft, 1L).getNote());
+    var original = drafts.read(session, draft, 1L);
+    assertEquals("Private draft", original.getNote());
+    assertEquals(TableKind.VIP, original.getPreferredKind());
     assertEquals(draft, drafts.save(session, form, 1L, draft));
-    assertEquals("Updated draft", drafts.read(session, draft, 1L).getNote());
+    var updated = drafts.read(session, draft, 1L);
+    assertEquals("Updated draft", updated.getNote());
+    assertNull(updated.getPreferredKind());
   }
 }
