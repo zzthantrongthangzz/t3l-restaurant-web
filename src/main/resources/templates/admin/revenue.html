@@ -9,7 +9,7 @@
     <div class="staff-metric"><span>Giảm giá voucher</span><strong><span th:replace="~{admin/fragments/shell :: money(${summary.discount})}"></span></strong></div>
     <div class="staff-metric"><span>Doanh thu đã thu</span><strong><span th:replace="~{admin/fragments/shell :: money(${summary.total})}"></span></strong></div>
     <div class="staff-metric"><span>Hóa đơn bàn đã thu</span><strong th:text="${summary.dining}"></strong></div>
-    <div class="staff-metric"><span>Khoản bán lẻ</span><strong th:text="${summary.direct}"></strong></div>
+    <div class="staff-metric" th:if="${summary.direct > 0}"><span>Khoản bán lẻ đã ghi nhận</span><strong th:text="${summary.direct}"></strong></div>
   </section>
   <section class="staff-panel">
     <form th:replace="~{admin/fragments/report :: filters('/admin/revenue','revenue')}"></form>

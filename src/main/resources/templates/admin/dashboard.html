@@ -32,7 +32,7 @@
         </nav>
       </div>
       <figure class="admin-chart">
-        <figcaption>Tiền đã thu từ hóa đơn bàn và các khoản bán lẻ.</figcaption>
+        <figcaption>Tổng tiền đã thu theo kỳ đã chọn.</figcaption>
         <ol class="admin-bars" tabindex="0" aria-label="Biểu đồ doanh thu">
           <li th:each="point : ${dashboard.chart}" th:title="${point.label + ': ' + #numbers.formatInteger(point.amount,1,'POINT') + ' đ'}">
             <span class="admin-bar-track" aria-hidden="true"><span class="admin-bar" th:style="|--height:${point.height}%|"></span></span>

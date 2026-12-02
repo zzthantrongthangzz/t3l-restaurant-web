@@ -294,13 +294,22 @@
 
 .booking-checkout .preorder-voucher { margin: 0 0 15px; padding: 0 0 14px; border-top: 0; }
 .checkout-payment .preorder-voucher-entry {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: 7px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
 }
-.checkout-payment .preorder-voucher-entry label { flex: 1 1 150px; }
-.checkout-payment .preorder-voucher-entry button { min-height: 44px; padding: 6px 12px; border-radius: 7px; }
+.checkout-payment .preorder-voucher-entry label { grid-column: 1 / -1; }
+.checkout-payment .preorder-voucher-entry button {
+  justify-self: stretch;
+  min-height: 44px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  font-size: var(--text-compact);
+  font-weight: 600;
+  line-height: var(--leading-control);
+}
+.checkout-voucher-clear { border: 1px solid var(--control-border); background: transparent; color: var(--text-muted); }
+.checkout-voucher-clear:disabled { opacity: .55; cursor: default; }
 .checkout-payment .preorder-voucher-entry button:enabled:hover { background: var(--accent-wash); border-color: var(--accent); }
 .checkout-payment .preorder-hint { margin: 0; }
 .checkout-payment [data-invalid], .checkout-visit [data-invalid] { color: var(--error); }

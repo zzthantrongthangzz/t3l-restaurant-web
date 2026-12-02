@@ -88,6 +88,8 @@
         th:placeholder="${bookingCode != null ? 'Nhập mã voucher' : null}" th:value="${selectedVoucher}" /></label>
     <button class="home-button home-button-outline" type="button" data-voucher-preview
         th:text="${bookingCode != null ? 'Áp dụng' : 'Kiểm tra mã'}"></button>
+    <button th:if="${bookingCode == null}" class="checkout-voucher-clear" type="button"
+        data-booking-remove-voucher disabled>Bỏ chọn mã</button>
   </div>
   <p class="preorder-hint" role="status" data-voucher-message></p>
 </div>

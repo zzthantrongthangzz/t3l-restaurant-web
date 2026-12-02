@@ -306,13 +306,6 @@ a.staff-metric:hover { border-color: var(--accent-text); background: var(--surfa
 .staff-shift-totals dd { font-size: clamp(1.05rem, 1.7vw, 1.45rem); }
 .staff-shift-cash-summary small { color: var(--staff-muted); }
 .staff-shift-transactions { display: grid; gap: 16px; align-items: start; }
-.staff-shift-add-sale {
-  margin-block: 13px;
-  padding: 11px 13px;
-  border: 1px solid var(--staff-line);
-  border-radius: 8px;
-}
-.staff-shift-add-sale > summary { color: var(--staff-gold); }
 .staff-shift-page .staff-ledger-table tr:target { background: var(--accent-wash); }
 .staff-shift-page .staff-ledger-table tr[id] { scroll-margin-top: 86px; }
 .staff-shift-page .staff-ledger-table th:last-child,

@@ -8,7 +8,7 @@
     <input type="hidden" name="guests" th:value="${bookingForm.guests}" />
     <input type="hidden" name="popup" th:value="${popup}" />
     <label class="staff-field">Tiền đầu ca (đ)
-      <input type="number" name="openingCash" min="0" max="99999999999999" step="1" value="0" data-booking-focus required />
+      <input type="number" inputmode="numeric" name="openingCash" min="0" max="99999999999999" step="1" placeholder="Nhập số tiền" data-booking-focus required />
     </label>
     <div class="staff-actions"><button class="staff-button" type="submit">Mở ca và tiếp tục</button></div>
   </form>

@@ -1937,6 +1937,22 @@ class StaffOperationsIntegrationTest {
   }
 
   @Test
+  void adminCannotRecordRetailSalesOnEitherShiftRoute() throws Exception {
+    var admin = user("admin").roles("ADMIN");
+    mvc.perform(post("/admin/shift/open").with(admin).with(csrf()).param("openingCash", "100000"))
+        .andExpect(flash().attributeExists("notice"));
+    mvc.perform(get("/admin/shift").with(admin))
+        .andExpect(status().isOk()).andExpect(content().string(not(containsString("/shift/sales"))))
+        .andExpect(content().string(containsString("/admin/shift/close")));
+    for (String path : List.of("/admin/shift/sales", "/staff/shift/sales")) {
+      mvc.perform(post(path).with(admin).with(csrf()).param("dishId", dishId.toString())
+          .param("quantity", "1").param("paymentMethod", "CASH").param("received", "true"))
+          .andExpect(status().isForbidden());
+    }
+    assertEquals(0L, id("select count(*) from cash_sales"));
+  }
+
+  @Test
   void limitsShiftReportsAndInternalMutationsToAuthorizedRolesAndOwners() throws Exception {
     for (String path : List.of("/staff/dashboard", "/staff/reservations", "/staff/tables", "/staff/orders", "/staff/shift")) {
       mvc.perform(get(path)).andExpect(redirectedUrlPattern("**/staff/login"));

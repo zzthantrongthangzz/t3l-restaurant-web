@@ -19,6 +19,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.TransientDataAccessException;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -598,10 +599,6 @@ public class StaffController {
       model.addAttribute("shiftAcrossDays", selected.getClosedAt() == null
           && selected.getOpenedAt().toLocalDate().isBefore(until.toLocalDate()));
     }
-    if ("/admin".equals(operationsBase())) {
-      model.addAttribute("dishes", dishes.findByAvailableTrueOrderByCategoryNameAscNameAsc());
-      model.addAttribute("saleForm", new CashSaleForm());
-    }
     return "staff/shift";
   }
 
@@ -626,6 +623,7 @@ public class StaffController {
   }
 
   @PostMapping("/shift/sales")
+  @PreAuthorize("hasRole('STAFF') and !hasRole('ADMIN')")
   public String addSale(@Valid @ModelAttribute("saleForm") CashSaleForm form, BindingResult errors,
       @RequestParam(defaultValue = "false") boolean received, Authentication actor, RedirectAttributes redirect) {
     if (errors.hasErrors()) return invalid(redirect, SHIFT, errors);

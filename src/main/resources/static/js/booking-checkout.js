@@ -151,7 +151,7 @@ window.t3lPage.register(({ signal, state }) => {
     const voucherCode = reviewing && skipCart ? '' : code?.value.trim();
     if (reviewing) {
       voucherStatus(voucherCode ? 'Đang kiểm tra mã…' : '');
-      if (removeVoucher) removeVoucher.hidden = true;
+      if (removeVoucher) removeVoucher.disabled = !code.value;
       retryQuote.hidden = true;
       confirm.disabled = true;
     }
@@ -164,19 +164,17 @@ window.t3lPage.register(({ signal, state }) => {
       const request = new AbortController();
       quoteRequest = request;
       let quoted = false;
+      let voucherIssue = '';
       try {
-        let voucherIssue = '';
         let response = await requestQuote(voucherCode, request);
         if (request.signal.aborted) return;
         if (voucherCode && !response.ok && response.result.field === 'voucherCode') {
-          const message = response.result.message || 'Chưa thể kiểm tra mã voucher.';
+          voucherIssue = response.result.message || 'Chưa thể kiểm tra mã voucher.';
           if (reviewing) {
-            voucherStatus(message, true);
-            removeVoucher.hidden = false;
+            voucherStatus(voucherIssue, true);
             status.textContent = 'Sửa hoặc bỏ mã voucher để cập nhật tổng tiền.';
             return;
           }
-          voucherIssue = message;
           response = await requestQuote('', request);
         } else if (voucherCode && reviewing && response.ok) {
           voucherStatus('Mã hợp lệ với giỏ hiện tại. T3L giữ lượt dùng khi yêu cầu được lưu.');
@@ -199,7 +197,7 @@ window.t3lPage.register(({ signal, state }) => {
       } finally {
         if (reviewing && !request.signal.aborted && !submitting) {
           confirm.disabled = !quoted;
-          retryQuote.hidden = quoted || removeVoucher?.hidden === false;
+          retryQuote.hidden = quoted || !!voucherIssue;
         }
       }
     }, delay);

@@ -13,7 +13,7 @@
         <section class="staff-panel staff-form-narrow" th:if="${view.current == null and view.selected == null}">
           <h2>Mở ca mới</h2><p>Nhập số tiền mặt được bàn giao đầu ca.</p>
           <form class="staff-form" th:action="@{${opsBase + '/shift/open'}}" method="post">
-            <label class="staff-field">Tiền đầu ca (đ) <input type="number" name="openingCash" min="0" max="99999999999999" step="1" value="0" required /></label>
+            <label class="staff-field">Tiền đầu ca (đ) <input type="number" inputmode="numeric" name="openingCash" min="0" max="99999999999999" step="1" placeholder="Nhập số tiền" required /></label>
             <div class="staff-actions"><button class="staff-button" type="submit">Bắt đầu ca</button></div>
           </form>
         </section>
@@ -68,25 +68,10 @@
             </div>
           </section>
 
-          <section class="staff-panel" th:if="${opsBase == '/admin'}" aria-labelledby="shift-retail">
-            <div class="staff-panel-heading"><h2 id="shift-retail">Bán lẻ ngoài hóa đơn bàn</h2>
+          <section class="staff-panel" th:if="${opsBase == '/admin' and !view.sales.isEmpty()}" aria-labelledby="shift-retail">
+            <div class="staff-panel-heading"><h2 id="shift-retail">Lịch sử bán lẻ</h2>
               <span class="staff-result-count" th:text="${totals.directSales + ' khoản'}"></span></div>
-            <details class="staff-disclosure staff-shift-add-sale" th:if="${ownOpen}">
-              <summary>Ghi nhận khoản bán lẻ</summary>
-            <form class="staff-form" th:action="@{${opsBase + '/shift/sales'}}" th:object="${saleForm}" method="post">
-              <div class="staff-form-grid">
-                <label class="staff-field">Món ăn <select th:field="*{dishId}" required>
-                  <option value="">Chọn món</option><option th:each="dish : ${dishes}" th:value="${dish.id}" th:text="${dish.name + ' · ' + #numbers.formatInteger(dish.price, 1, 'POINT') + ' đ'}"></option>
-                </select></label>
-                <label class="staff-field">Số lượng <input type="number" th:field="*{quantity}" min="1" max="100" required /></label>
-                <label class="staff-field">Phương thức <select th:field="*{paymentMethod}"><option value="CASH">Tiền mặt</option><option value="TRANSFER">Chuyển khoản</option><option value="CARD">Thẻ</option></select></label>
-              </div>
-              <label class="staff-checkbox"><input type="checkbox" name="received" value="true" required /> Tôi đã thực nhận số tiền của khoản bán lẻ.</label>
-              <div class="staff-actions"><button class="staff-button is-outline" type="submit">Ghi nhận khoản bán lẻ</button></div>
-            </form>
-            </details>
-            <p class="staff-empty" th:if="${view.sales.isEmpty()}">Chưa có khoản bán lẻ trong ca này.</p>
-            <div class="staff-table-wrap" th:unless="${view.sales.isEmpty()}">
+            <div class="staff-table-wrap">
               <table class="staff-table staff-ledger-table"><thead><tr><th scope="col">Món ăn</th><th scope="col">Thời điểm</th><th scope="col">Phương thức</th><th scope="col">Đã thu</th></tr></thead>
                 <tbody><tr th:each="sale : ${view.sales}" th:id="${'sale-' + sale.id}">
                   <td data-label="Món ăn"><div><strong th:text="${sale.dishName}"></strong><small th:text="${sale.quantity + ' × ' + #numbers.formatInteger(sale.unitPrice, 1, 'POINT') + ' đ'}"></small></div></td>
