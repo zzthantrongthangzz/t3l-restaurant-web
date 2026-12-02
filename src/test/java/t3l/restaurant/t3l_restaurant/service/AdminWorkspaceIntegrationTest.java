@@ -1,7 +1,9 @@
 package t3l.restaurant.t3l_restaurant.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -52,7 +54,7 @@ class AdminWorkspaceIntegrationTest {
 
   @BeforeEach
   void fixtures() {
-    for (String tableName : List.of("dining_payments", "dining_order_items", "dining_orders", "reservation_events",
+    for (String tableName : List.of("voucher_usages", "dining_payments", "dining_order_items", "dining_orders", "reservation_events",
         "reservation_emails", "reservation_change_requests", "reservations", "cash_sales", "staff_shifts",
         "restaurant_tables", "dishes", "restaurant_sections", "restaurant_settings", "admin_activity")) {
       jdbc.update("delete from " + tableName);
@@ -430,6 +432,91 @@ class AdminWorkspaceIntegrationTest {
     assertTrue(csv.contains("200000"));
     assertFalse(csv.contains("50000") || csv.contains("900000"));
     admin(get("/admin/shifts")).andExpect(status().isOk()).andExpect(content().string(containsString("Ca #" + shift)));
+  }
+
+  @Test
+  void filtersVoucherAndEmployeeReportsWithoutCountingSplitReceiptsTwice() throws Exception {
+    var day = LocalDate.of(2026, 6, 15);
+    var paidAt = day.atStartOfDay();
+    long staff = accounts.findByUsername("staff").orElseThrow().getId();
+    jdbc.update("insert into staff_shifts(employee_id,opened_at,opening_cash,status) values(?,?,0,'OPEN')", staff, paidAt);
+    long shift = id("select id from staff_shifts");
+
+    long split = reportPayment(0, shift, paidAt, "PAID", "staff", "TRANSFER", 80000, 20000);
+    reportVoucher(split, "SAVE10", "USED", 10000);
+    reportVoucher(split, "HELD", "HELD", 80000);
+    reportVoucher(split, "RELEASED", "RELEASED", 80000);
+    reportVoucher(reportPayment(1, shift, paidAt.plusHours(1), "PAID", "admin", "CASH", 90000, 0), "SAVE10", "USED", 10000);
+    reportVoucher(reportPayment(2, shift, paidAt.plusHours(2), "PAID", "staff", "CARD", 120000, 0), "BIG", "USED", 50000);
+    reportVoucher(reportPayment(3, shift, paidAt.plusHours(3), "PAID", "admin", "TRANSFER", 40000, 0), "SMALL", "USED", 30000);
+    reportVoucher(reportPayment(4, shift, paidAt.plusDays(1), "PAID", "staff", "CASH", 75000, 0), "OUTSIDE", "USED", 80000);
+    long unpaid = reportPayment(5, shift, paidAt.plusHours(4), "FINALIZED", "staff", "TRANSFER", 80000, 0);
+    reportVoucher(unpaid, "UNPAID", "USED", 80000);
+    jdbc.update("update reservations set deposit_retained=70000, deposit_closed_at=? where id=(select reservation_id from dining_orders where id=?)",
+        paidAt.plusHours(5), unpaid);
+    jdbc.update("""
+        insert into cash_sales(shift_id,dish_id,dish_name,quantity,unit_price,total_amount,payment_method,created_at)
+        values(?,?,'Bán lẻ',1,25000,25000,'TRANSFER',?)
+        """, shift, dish, paidAt.plusHours(6));
+
+    admin(reportRequest("/admin/revenue", day)).andExpect(status().isOk())
+        .andExpect(model().attribute("voucherRows", List.of(
+            new AdminReportingService.VoucherRevenueRow("SAVE10", 2, BigDecimal.valueOf(20000)),
+            new AdminReportingService.VoucherRevenueRow("BIG", 1, BigDecimal.valueOf(50000)),
+            new AdminReportingService.VoucherRevenueRow("SMALL", 1, BigDecimal.valueOf(30000)))))
+        .andExpect(model().attribute("employeeRows", List.of(
+            new AdminReportingService.EmployeeRevenueRow("staff", 2, BigDecimal.valueOf(245000)),
+            new AdminReportingService.EmployeeRevenueRow("admin", 2, BigDecimal.valueOf(130000)),
+            new AdminReportingService.EmployeeRevenueRow("", 0, BigDecimal.valueOf(70000)))))
+        .andExpect(content().string(containsString("Chưa ghi nhận nhân viên")));
+
+    admin(reportRequest("/admin/revenue", day).param("method", "TRANSFER"))
+        .andExpect(content().string(containsString("employee=staff&amp;method=TRANSFER#revenue-details")));
+    admin(reportRequest("/admin/revenue", day).param("employee", "staff").param("method", "TRANSFER"))
+        .andExpect(model().attribute("voucherRows", List.of(
+            new AdminReportingService.VoucherRevenueRow("SAVE10", 1, BigDecimal.valueOf(10000)))))
+        .andExpect(model().attribute("employeeRows", List.of(
+            new AdminReportingService.EmployeeRevenueRow("staff", 1, BigDecimal.valueOf(125000)))))
+        .andExpect(content().string(containsString("T3L-HD-" + split + "-COC")))
+        .andExpect(content().string(not(containsString("Cọc giữ theo chính sách"))));
+
+    String csvPath = "/admin/revenue/vouchers.csv";
+    admin(reportRequest(csvPath, day).param("employee", "staff").param("method", "TRANSFER"))
+        .andExpect(status().isOk()).andExpect(header().string("Content-Disposition",
+            "attachment; filename=\"t3l-vouchers-2026-06-15-2026-06-15.csv\""))
+        .andExpect(content().string("\uFEFF\"Mã voucher\",\"Số lần dùng\",\"Tổng tiền đã giảm (VND)\"\r\n\"SAVE10\",\"1\",\"10000\"\r\n"));
+    mvc.perform(get(csvPath).with(user("staff").roles("STAFF"))).andExpect(status().isForbidden());
+    mvc.perform(get(csvPath).with(user("buyer").roles("BUYER"))).andExpect(status().isForbidden());
+
+    admin(reportRequest("/admin/revenue", day.minusDays(1))).andExpect(status().isOk())
+        .andExpect(content().string(containsString("Chưa có voucher nào được dùng trong kỳ đã chọn.")))
+        .andExpect(content().string(containsString("Chưa có doanh thu theo nhân viên trong kỳ đã chọn.")));
+  }
+
+  private MockHttpServletRequestBuilder reportRequest(String path, LocalDate day) {
+    return get(path).param("from", day.toString()).param("to", day.toString());
+  }
+
+  private long reportPayment(int bookingOffset, long shift, LocalDateTime paidAt, String status, String employee,
+      String method, int amount, int deposit) {
+    var form = booking();
+    form.setDate(form.getDate().plusDays(bookingOffset));
+    long reservation = bookings.create(form).getId();
+    jdbc.update("insert into dining_orders(reservation_id,status,opened_by,opened_at,total_amount) values(?,?,?,?,?)",
+        reservation, status, employee, paidAt, amount + deposit);
+    long order = jdbc.queryForObject("select id from dining_orders where reservation_id=?", Long.class, reservation);
+    jdbc.update("""
+        insert into dining_payments(order_id,shift_id,amount,deposit_applied,payment_method,received_by,paid_at)
+        values(?,?,?,?,?,?,?)
+        """, order, shift, amount, deposit, method, employee, paidAt);
+    return order;
+  }
+
+  private void reportVoucher(long order, String code, String status, int discount) {
+    jdbc.update("""
+        insert into voucher_usages(voucher_id,order_id,code,discount_type,discount_value,minimum_total,discount_amount,status,held_at,demo)
+        values(999999,?,?,'FIXED',?,0,?,?,CURRENT_TIMESTAMP,FALSE)
+        """, order, code, discount, discount, status);
   }
 
   private MockHttpServletRequestBuilder settings(String closing, String image) {

@@ -58,6 +58,18 @@ public class AdminReportingService {
         WHERE s.created_at >= :start AND s.created_at < :end
       )
       """;
+  private static final String FILTERED_RECEIPTS =
+      " FROM receipts WHERE (:employee='' OR employee=:employee) AND (:method='' OR method=:method)";
+  private static final String FILTERED_VOUCHER_USAGES = """
+      FROM voucher_usages u
+      WHERE u.status='USED' AND EXISTS (
+        SELECT 1 FROM dining_payments p JOIN dining_orders o ON o.id=p.order_id AND o.status='PAID'
+        WHERE p.order_id=u.order_id AND p.paid_at>=:start AND p.paid_at<:end
+          AND (:employee='' OR p.received_by=:employee)
+          AND (:method='' OR (p.payment_method=:method AND (p.amount>0 OR p.deposit_applied=0))
+            OR (:method='TRANSFER' AND p.deposit_applied>0))
+      )
+      """;
 
   public record Filter(LocalDate from, LocalDate to, String employee, String method) {}
   public record PageRows<T>(List<T> content, long total, int page) {
@@ -66,6 +78,8 @@ public class AdminReportingService {
   }
   public record RevenueRow(String code, LocalDateTime time, String actor, String method, BigDecimal amount, String source) {}
   public record RevenueSummary(BigDecimal total, long dining, long direct, BigDecimal discount) {}
+  public record VoucherRevenueRow(String code, long uses, BigDecimal discount) {}
+  public record EmployeeRevenueRow(String employee, long invoices, BigDecimal total) {}
   public record InvoiceRow(Long id, LocalDateTime time, String bookingCode, String table, String status,
                            String employee, String method, BigDecimal amount) {
     public String getCode() { return "T3L-HD-" + id; }
@@ -225,30 +239,45 @@ public class AdminReportingService {
 
   @Transactional(readOnly = true)
   public PageRows<RevenueRow> revenue(Filter filter, int page) {
-    var args = paged(filter, page);
-    String criteria = " FROM receipts WHERE (:employee='' OR employee=:employee) AND (:method='' OR method=:method)";
-    return page(RECEIPTS, criteria, "SELECT reference_code,recorded_at,employee,method,amount,source_type",
-        " ORDER BY recorded_at DESC,reference_code DESC", args, page, revenueRow());
+    return page(RECEIPTS, FILTERED_RECEIPTS, "SELECT reference_code,recorded_at,employee,method,amount,source_type",
+        " ORDER BY recorded_at DESC,reference_code DESC", paged(filter, page), page, revenueRow());
   }
 
   @Transactional(readOnly = true)
   public RevenueSummary revenueSummary(Filter filter) {
     var params=parameters(filter);
-    BigDecimal discount=db.queryForObject("""
-        SELECT COALESCE(SUM(u.discount_amount),0)
-        FROM voucher_usages u JOIN dining_payments p ON p.order_id=u.order_id
-        JOIN dining_orders o ON o.id=p.order_id AND o.status='PAID'
-        WHERE u.status='USED'
-          AND p.paid_at>=:start AND p.paid_at<:end AND (:employee='' OR p.received_by=:employee)
-          AND (:method='' OR (p.payment_method=:method AND (p.amount>0 OR p.deposit_applied=0))
-            OR (:method='TRANSFER' AND p.deposit_applied>0))
-        """,params,BigDecimal.class);
+    BigDecimal discount = db.queryForObject("SELECT COALESCE(SUM(u.discount_amount),0) " + FILTERED_VOUCHER_USAGES,
+        params, BigDecimal.class);
     return db.queryForObject(RECEIPTS + """
         SELECT COALESCE(SUM(amount),0) AS total,
           COUNT(DISTINCT invoice_id) AS dining,
           COALESCE(SUM(CASE WHEN source_type='DIRECT' THEN 1 ELSE 0 END),0) AS direct_sales
         FROM receipts WHERE (:employee='' OR employee=:employee) AND (:method='' OR method=:method)
         """,params,(row,index) -> new RevenueSummary(row.getBigDecimal("total"),row.getLong("dining"),row.getLong("direct_sales"),discount));
+  }
+
+  @Transactional(readOnly = true)
+  public List<VoucherRevenueRow> voucherRevenue(Filter filter) {
+    return db.query("SELECT u.code, COUNT(*) AS uses, SUM(u.discount_amount) AS discount " + FILTERED_VOUCHER_USAGES
+        + "GROUP BY u.code ORDER BY uses DESC, discount DESC, u.code", parameters(filter),
+        (row, index) -> new VoucherRevenueRow(row.getString("code"), row.getLong("uses"), row.getBigDecimal("discount")));
+  }
+
+  @Transactional(readOnly = true)
+  public List<EmployeeRevenueRow> employeeRevenue(Filter filter) {
+    return db.query(RECEIPTS + "SELECT employee, COUNT(DISTINCT invoice_id) AS invoices, SUM(amount) AS total"
+        + FILTERED_RECEIPTS + " GROUP BY employee ORDER BY total DESC, employee", parameters(filter),
+        (row, index) -> new EmployeeRevenueRow(row.getString("employee"), row.getLong("invoices"), row.getBigDecimal("total")));
+  }
+
+  @Transactional(readOnly = true)
+  public void exportVoucherRevenue(Filter filter, PrintWriter writer) {
+    writer.print("\uFEFF");
+    csv(writer, "Mã voucher", "Số lần dùng", "Tổng tiền đã giảm (VND)");
+    for (var row : voucherRevenue(filter)) {
+      csv(writer, row.code(), Long.toString(row.uses()), row.discount().toPlainString());
+    }
+    writer.flush();
   }
 
   @Transactional(readOnly = true)

@@ -66,6 +66,8 @@ public class AdminReportingController {
     model.addAttribute("filter", filter);
     model.addAttribute("rows", reports.revenue(filter, query.getPage()));
     model.addAttribute("summary", reports.revenueSummary(filter));
+    model.addAttribute("voucherRows", reports.voucherRevenue(filter));
+    model.addAttribute("employeeRows", reports.employeeRevenue(filter));
     return "admin/revenue";
   }
 
@@ -78,6 +80,17 @@ public class AdminReportingController {
     response.setHeader(HttpHeaders.CONTENT_DISPOSITION,
         "attachment; filename=\"t3l-revenue-" + filter.from() + "-" + filter.to() + ".csv\"");
     reports.exportRevenue(filter, response.getWriter());
+  }
+
+  @GetMapping("/revenue/vouchers.csv")
+  @Operation(summary = "Xuất thống kê voucher đã dùng")
+  public void voucherCsv(@ParameterObject @ModelAttribute AdminReportFilter query, HttpServletResponse response) throws IOException {
+    var filter = filter(query);
+    response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+    response.setContentType("text/csv");
+    response.setHeader(HttpHeaders.CONTENT_DISPOSITION,
+        "attachment; filename=\"t3l-vouchers-" + filter.from() + "-" + filter.to() + ".csv\"");
+    reports.exportVoucherRevenue(filter, response.getWriter());
   }
 
   @GetMapping("/shifts")

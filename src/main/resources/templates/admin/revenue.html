@@ -13,6 +13,48 @@
   </section>
   <section class="staff-panel">
     <form th:replace="~{admin/fragments/report :: filters('/admin/revenue','revenue')}"></form>
+  </section>
+  <section class="staff-panel" aria-labelledby="voucher-revenue-title">
+    <div class="staff-panel-heading">
+      <h2 id="voucher-revenue-title">Voucher đã dùng trong kỳ</h2>
+      <a class="staff-button" th:href="@{/admin/revenue/vouchers.csv(from=${filter.from},to=${filter.to},employee=${filter.employee},method=${filter.method})}">Xuất CSV</a>
+    </div>
+    <p class="staff-empty" th:if="${voucherRows.isEmpty()}">Chưa có voucher nào được dùng trong kỳ đã chọn.</p>
+    <div class="staff-table-wrap" th:unless="${voucherRows.isEmpty()}">
+      <table class="staff-table">
+        <thead><tr><th scope="col">Mã voucher</th><th scope="col">Số lần dùng</th><th scope="col">Tổng tiền đã giảm</th></tr></thead>
+        <tbody>
+          <tr th:each="row : ${voucherRows}">
+            <td data-label="Mã voucher" th:text="${row.code}"></td>
+            <td data-label="Số lần dùng" th:text="${row.uses}"></td>
+            <td data-label="Tổng tiền đã giảm"><span th:replace="~{admin/fragments/shell :: money(${row.discount})}"></span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <section class="staff-panel" aria-labelledby="employee-revenue-title">
+    <h2 id="employee-revenue-title">Doanh thu theo nhân viên</h2>
+    <p class="staff-empty" th:if="${employeeRows.isEmpty()}">Chưa có doanh thu theo nhân viên trong kỳ đã chọn.</p>
+    <div class="staff-table-wrap" th:unless="${employeeRows.isEmpty()}">
+      <table class="staff-table">
+        <thead><tr><th scope="col">Nhân viên</th><th scope="col">Số hóa đơn đã thu</th><th scope="col">Tổng doanh thu đã thu</th></tr></thead>
+        <tbody>
+          <tr th:each="row : ${employeeRows}">
+            <td data-label="Nhân viên">
+              <span th:if="${row.employee.isBlank()}">Chưa ghi nhận nhân viên</span>
+              <a class="staff-link" th:unless="${row.employee.isBlank()}" th:text="${row.employee}"
+                 th:href="@{/admin/revenue(from=${filter.from},to=${filter.to},employee=${row.employee},method=${filter.method})} + '#revenue-details'"></a>
+            </td>
+            <td data-label="Số hóa đơn đã thu" th:text="${row.invoices}"></td>
+            <td data-label="Tổng doanh thu đã thu"><span th:replace="~{admin/fragments/shell :: money(${row.total})}"></span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <section id="revenue-details" class="staff-panel" aria-labelledby="revenue-details-title">
+    <h2 id="revenue-details-title">Chi tiết doanh thu</h2>
     <p class="staff-empty" th:if="${rows.content.isEmpty()}">Chưa có doanh thu trong kỳ đã chọn.</p>
     <div class="staff-table-wrap" th:unless="${rows.content.isEmpty()}"><table class="staff-table"><thead><tr><th>Chứng từ</th><th>Thời gian</th><th>Nhân viên</th><th>Phương thức</th><th>Đã thu</th></tr></thead><tbody>
       <tr th:each="row : ${rows.content}"><td data-label="Chứng từ"><span th:text="${row.code}"></span>
