@@ -90,6 +90,8 @@ main[data-navigation]:focus { outline: none; }
 }
 .tracking-actions button:hover { background: var(--accent-wash); }
 .tracking-choice button:is(.tracking-toggle, [data-tracking-choice="allow"]):hover { background: var(--action-hover); }
+.tracking-actions button[aria-pressed="true"] { outline: 2px solid var(--accent-text); outline-offset: 1px; }
+.tracking-actions button:disabled { opacity: .65; cursor: wait; }
 .tracking-choice button:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
 
 @media (max-width: 768px), (hover: none) and (pointer: coarse) {

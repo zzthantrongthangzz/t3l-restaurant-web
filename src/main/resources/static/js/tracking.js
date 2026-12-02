@@ -7,6 +7,8 @@
   let choice = 'unset';
   let csrf;
   let preferences;
+  let savingChoice = false;
+  let preferenceVersion = 0;
   let currentMain;
   let page;
   let observer;
@@ -53,6 +55,12 @@
       headers: { 'Content-Type': 'application/json', [csrf.header]: csrf.token },
       body: JSON.stringify(body)
     });
+  }
+
+  async function fetchPreference() {
+    const response = await fetch(endpoint + 'preferences', { credentials: 'same-origin', cache: 'no-store' });
+    if (!response.ok) throw Error();
+    return response.json();
   }
 
   async function flush(leaving = false) {
@@ -186,22 +194,33 @@
       });
       banner.addEventListener('click', async event => {
         const control = event.target.closest('[data-tracking-choice]');
-        if (!control || !csrf) return;
+        if (!control || !csrf || savingChoice) return;
         const allowed = control.dataset.trackingChoice === 'allow';
+        const selected = allowed ? 'allowed' : 'denied';
+        if (choice === selected) return;
         const buttons = panel.querySelectorAll('[data-tracking-choice]');
+        savingChoice = true;
+        preferenceVersion++;
         buttons.forEach(button => { button.disabled = true; });
         const status = panel.querySelector('.tracking-status');
+        status.textContent = 'Đang lưu lựa chọn…';
         try {
-          const response = await post('preferences', { allowed });
+          let response = await post('preferences', { allowed });
+          if (response.status === 403) {
+            const state = await fetchPreference();
+            csrf = state.token ? state : null;
+            if (state.choice === 'disabled') {
+              applyChoice('disabled');
+              return;
+            }
+            if (csrf) response = await post('preferences', { allowed });
+          }
           if (!response.ok) throw Error();
-          choice = allowed ? 'allowed' : 'denied';
-          queue.length = 0;
-          nextSend = 0;
-          switchPage(true);
-          expandChoice(false, panel.contains(document.activeElement));
+          applyChoice(selected);
         } catch {
           status.textContent = 'Chưa lưu được lựa chọn. Bạn có thể thử lại.';
         } finally {
+          savingChoice = false;
           buttons.forEach(button => { button.disabled = false; });
         }
       });
@@ -209,19 +228,33 @@
     }
     banner.querySelector('.tracking-status').textContent = choice === 'allowed'
       ? 'Phân tích đang bật. Bạn có thể tắt bất cứ lúc nào.' : choice === 'denied' ? 'Phân tích đang tắt.' : '';
+    for (const control of banner.querySelectorAll('[data-tracking-choice]')) {
+      const selected = control.dataset.trackingChoice === 'allow' ? 'allowed' : 'denied';
+      control.setAttribute('aria-pressed', String(choice === selected));
+    }
+  }
+
+  function applyChoice(selected) {
+    const changed = choice !== selected;
+    choice = selected;
+    if (changed) {
+      queue.length = 0;
+      seconds = 0;
+      nextSend = 0;
+      lastInteraction = lastTick = performance.now();
+    }
+    switchPage(changed);
+    renderChoice();
   }
 
   async function readPreference(refresh = false) {
-    if (!pageKey() || (preferences && !refresh)) return preferences;
-    preferences = fetch(endpoint + 'preferences', { credentials: 'same-origin', cache: 'no-store' })
-      .then(response => { if (!response.ok) throw Error(); return response.json(); })
-      .then(state => {
-        const changed = state.choice !== choice;
-        choice = state.choice;
-        csrf = state.token ? state : null;
-        renderChoice();
-        switchPage(changed);
-      }).catch(() => { preferences = null; });
+    if (!pageKey() || savingChoice || (preferences && !refresh)) return preferences;
+    const version = ++preferenceVersion;
+    preferences = fetchPreference().then(state => {
+      if (version !== preferenceVersion) return;
+      csrf = state.token ? state : null;
+      applyChoice(state.choice);
+    }).catch(() => { if (version === preferenceVersion) preferences = null; });
     return preferences;
   }
 
@@ -286,7 +319,7 @@
     lastTick = performance.now();
   });
   window.addEventListener('pagehide', () => { tick(); checkpoint(); void flush(true); });
-  window.addEventListener('pageshow', event => { if (event.persisted) switchPage(true); });
+  window.addEventListener('pageshow', event => { if (event.persisted) void readPreference(true); });
   document.addEventListener('t3l:page', onPage);
   document.addEventListener('t3l:utility-open', event => {
     if (event.detail === 'chat') expandChoice(false);

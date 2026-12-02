@@ -53,10 +53,11 @@ import t3l.restaurant.t3l_restaurant.repository.UserAccountRepository;
     "app.jwt.secret=Y3VzdG9tZXItYWNjb3VudHMtdGVzdC1rZXktdGhpcy1pcy1mb3ItdGVzdHMtb25seQ=="
 })
 class ReservationEmailIntegrationTest {
-  private static final LocalDate DATE = LocalDate.of(2099, 3, 14);
+  private LocalDate date;
   private static final LocalTime TIME = LocalTime.of(18, 0);
   private static final String RECIPIENT = "guest@example.test";
   @Autowired ReservationService bookings;
+  @Autowired ReservationSchedule schedule;
   @Autowired ReservationManagementService management;
   @Autowired ReservationRepository reservations;
   @Autowired UserAccountRepository accounts;
@@ -71,6 +72,7 @@ class ReservationEmailIntegrationTest {
 
   @BeforeEach
   void prepare() {
+    date = schedule.today().plusDays(1);
     requests.deleteAllInBatch();
     reservations.deleteAllInBatch();
     if (jdbc.queryForObject("select count(*) from restaurant_tables", Integer.class) == 0) {
@@ -82,11 +84,11 @@ class ReservationEmailIntegrationTest {
 
   @Test
   void actualBookingTransitionsCaptureTheCorrectEmailOnce() {
-    var booking = book(RECIPIENT, DATE);
+    var booking = book(RECIPIENT, date);
     bookings.updateStatus(booking.getId(), "CONFIRMED");
     bookings.updateStatus(booking.getId(), "CONFIRMED");
     var change = new ReservationUpdateForm();
-    change.setDate(DATE.plusDays(1));
+    change.setDate(date.plusDays(1));
     change.setTime(LocalTime.of(19, 30));
     change.setGuests(3);
     var changeRequest = management.requestChange(booking.getCode(), change);
@@ -99,9 +101,9 @@ class ReservationEmailIntegrationTest {
     management.review(cancellation.getId(), "APPROVE", null, "staff");
     bookings.updateStatus(booking.getId(), "CANCELLED");
 
-    var declined = book(RECIPIENT, DATE.plusDays(2));
+    var declined = book(RECIPIENT, date.plusDays(2));
     bookings.updateStatus(declined.getId(), "CANCELLED");
-    var cancelled = book(RECIPIENT, DATE.plusDays(3));
+    var cancelled = book(RECIPIENT, date.plusDays(2));
     bookings.updateStatus(cancelled.getId(), "CONFIRMED");
     bookings.updateStatus(cancelled.getId(), "CANCELLED");
 
@@ -111,7 +113,7 @@ class ReservationEmailIntegrationTest {
         events.stream().map(ReservationEmail::getKind).toList());
     assertEquals(events.size(), events.stream().map(ReservationEmail::getEventKey).distinct().count());
     var rescheduled = events.get(2);
-    assertEquals(DATE.plusDays(1).atTime(19, 30), rescheduled.getStartsAt());
+    assertEquals(date.plusDays(1).atTime(19, 30), rescheduled.getStartsAt());
     assertEquals(3, rescheduled.getGuestCount());
     assertEquals("Phòng VIP", rescheduled.getArea());
     assertEquals(ReservationEmail.AWAITING_DEPOSIT, rescheduled.getBookingStatus());
@@ -125,7 +127,7 @@ class ReservationEmailIntegrationTest {
   void deliversDistinctReceiptAndConfirmationAsMultipartMessagesAfterCommit() throws Exception {
     var legacy = accounts.saveAndFlush(UserAccount.customer("Khách <img src=x>", null, "0901234567",
         "legacy-mail-name", "unused"));
-    var booking = book(RECIPIENT, DATE, legacy);
+    var booking = book(RECIPIENT, date, legacy);
     bookings.updateStatus(booking.getId(), "CONFIRMED");
     verify(mail, never()).send(any(MimeMessage.class));
 
@@ -145,7 +147,7 @@ class ReservationEmailIntegrationTest {
     assertNotNull(html);
     assertTrue(html.contains("Chờ xác nhận"));
     assertTrue(html.contains("https://restaurant.example.test/t3l/reservations/lookup?code=" + booking.getCode()));
-    assertTrue(html.contains("14/03/2099"));
+    assertTrue(html.contains(date.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/uuuu"))));
     assertTrue(html.contains("18:00"));
     assertTrue(html.contains("Phòng VIP"));
     assertTrue(html.contains("&lt;img"));
@@ -157,7 +159,7 @@ class ReservationEmailIntegrationTest {
   @Test
   void rolledBackBookingsDoNotLeaveDeliverableEmails() {
     transactions.executeWithoutResult(transaction -> {
-      book(RECIPIENT, DATE);
+      book(RECIPIENT, date);
       transaction.setRollbackOnly();
     });
     assertEquals(0, reservations.count());
@@ -168,12 +170,12 @@ class ReservationEmailIntegrationTest {
 
   @Test
   void missingInvalidAndUnconfiguredDestinationsAreSkippedWithoutClaimingDelivery() {
-    book("", DATE);
+    book("", date);
     var legacy = reservations.saveAndFlush(new Reservation("T3L-TESTBAD123", "Khách cũ", "0901234567",
-        "one@example.test,two@example.test", null, DATE.plusDays(1), TIME, 2, "", true));
+        "one@example.test,two@example.test", null, date.plusDays(1), TIME, 2, "", true));
     bookings.updateStatus(legacy.getId(), "CANCELLED");
     doReturn(false).when(sender).isConfigured();
-    book(RECIPIENT, DATE.plusDays(2));
+    book(RECIPIENT, date.plusDays(2));
 
     assertEquals(List.of(Status.SKIPPED_NO_RECIPIENT, Status.SKIPPED_NO_RECIPIENT, Status.SKIPPED_NO_SMTP),
         events().stream().map(ReservationEmail::getStatus).toList());
@@ -186,7 +188,7 @@ class ReservationEmailIntegrationTest {
   void connectionFailureRetriesAndKeepsTheBookingAndMessageIdentity() throws Exception {
     doThrow(new MailSendException("Connection failed", new ConnectException("Mock transport")))
         .doNothing().when(mail).send(any(MimeMessage.class));
-    var booking = book(RECIPIENT, DATE);
+    var booking = book(RECIPIENT, date);
     bookings.updateStatus(booking.getId(), "CONFIRMED");
     dispatcher.dispatchReady();
     var initial = events().getFirst();
@@ -212,7 +214,7 @@ class ReservationEmailIntegrationTest {
   void transientFailuresAreCappedAndUnknownDeliveriesAreNeverAutomaticallyRepeated() {
     doThrow(new MailSendException("Connection failed", new ConnectException("Mock transport")))
         .when(mail).send(any(MimeMessage.class));
-    book(RECIPIENT, DATE);
+    book(RECIPIENT, date);
     for (int i = 0; i < 3; i++) {
       makeDue();
       dispatcher.dispatchReady();
@@ -224,7 +226,7 @@ class ReservationEmailIntegrationTest {
 
     doThrow(new MailSendException("Delivery result missing", new SocketTimeoutException("Mock timeout")))
         .when(mail).send(any(MimeMessage.class));
-    book(RECIPIENT, DATE.plusDays(1));
+    book(RECIPIENT, date.plusDays(1));
     dispatcher.dispatchReady();
     dispatcher.dispatchReady();
     assertEquals(Status.DELIVERY_UNKNOWN, events().getLast().getStatus());
@@ -240,7 +242,7 @@ class ReservationEmailIntegrationTest {
         new MailSendException("Mock permanent rejection",
             new SMTPSendFailedException("DATA", 550, "Permanent error", null, null, null, null)))
         .when(mail).send(any(MimeMessage.class));
-    book(RECIPIENT, DATE);
+    book(RECIPIENT, date);
     dispatcher.dispatchReady();
     assertEquals(Status.RETRY, events().getFirst().getStatus());
     assertEquals("SMTP_451", events().getFirst().getLastError());
@@ -254,7 +256,7 @@ class ReservationEmailIntegrationTest {
 
   @Test
   void racingWorkersClaimOneDeliveryAndInterruptedClaimsAreNeverRetried() throws Exception {
-    book(RECIPIENT, DATE);
+    book(RECIPIENT, date);
     var start = new CountDownLatch(1);
     try (var workers = Executors.newFixedThreadPool(2)) {
       var first = workers.submit(() -> { start.await(); dispatcher.dispatchReady(); return null; });
@@ -266,7 +268,7 @@ class ReservationEmailIntegrationTest {
     verify(mail, times(1)).send(any(MimeMessage.class));
     assertEquals(Status.SENT, events().getFirst().getStatus());
 
-    book(RECIPIENT, DATE.plusDays(1));
+    book(RECIPIENT, date.plusDays(1));
     Instant now = Instant.now().plusSeconds(1);
     queue.claim(events().getLast().getId(), now).orElseThrow();
     queue.markInterrupted(now.plusSeconds(301));

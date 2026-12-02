@@ -16,6 +16,8 @@ import t3l.restaurant.t3l_restaurant.repository.RestaurantSettingsRepository;
 
 @Component
 public class ReservationSchedule {
+  public static final int MAX_ADVANCE_DAYS = 3;
+
   private final LocalTime openingTime;
   private final LocalTime closingTime;
   private final int durationMinutes;
@@ -49,6 +51,10 @@ public class ReservationSchedule {
 
   public LocalDate today() {
     return LocalDate.now(clock);
+  }
+
+  public LocalDate lastBookingDate() {
+    return today().plusDays(MAX_ADVANCE_DAYS);
   }
 
   public String getTimeZone() {
@@ -91,20 +97,26 @@ public class ReservationSchedule {
 
   public List<LocalTime> futureSlots(LocalDate date, Rules rules) {
     var now = LocalDateTime.now(clock);
+    if (date.isAfter(now.toLocalDate().plusDays(MAX_ADVANCE_DAYS))) return List.of();
     return rules.slots().stream().filter(slot -> date.atTime(slot).isAfter(now)).toList();
   }
 
   public LocalDateTime validateAndGetEnd(ReservationForm form) {
-    if (form.getDate() == null || form.getDate().isBefore(today())) {
+    var now = LocalDateTime.now(clock);
+    var date = form.getDate();
+    if (date == null || date.isBefore(now.toLocalDate())) {
       throw new BookingException("date", "Vui lòng chọn ngày từ hôm nay trở đi.");
+    }
+    if (date.isAfter(now.toLocalDate().plusDays(MAX_ADVANCE_DAYS))) {
+      throw new BookingException("date", "Chỉ có thể đặt bàn trước tối đa " + MAX_ADVANCE_DAYS + " ngày.");
     }
     var current = rules();
     if (form.getTime() == null || !current.slots().contains(form.getTime())) {
       throw new BookingException("time", "Vui lòng chọn giờ đến từ " + current.opening()
           + " đến " + current.lastArrival() + ", cách nhau " + current.slot() + " phút.");
     }
-    LocalDateTime start = LocalDateTime.of(form.getDate(), form.getTime());
-    if (!start.isAfter(LocalDateTime.now(clock))) {
+    LocalDateTime start = date.atTime(form.getTime());
+    if (!start.isAfter(now)) {
       throw new BookingException("time", "Giờ đến đã qua. Vui lòng chọn khung giờ tiếp theo.");
     }
     return start.plusMinutes(current.duration());

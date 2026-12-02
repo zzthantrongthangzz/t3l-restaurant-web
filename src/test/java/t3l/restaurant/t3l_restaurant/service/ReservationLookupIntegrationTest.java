@@ -40,7 +40,7 @@ class ReservationLookupIntegrationTest {
   private LocalDate date;
 
   @BeforeEach void unusedDate() {
-    date = LocalDate.of(2097, 1, 1);
+    date = schedule.today().plusDays(1);
     while (!reservations.findByReservationDateBetweenAndStatusNot(date, date.plusDays(1), "CANCELLED").isEmpty()) date = date.plusDays(2);
   }
   @AfterEach void cleanupOnlyOwnFixtures() {

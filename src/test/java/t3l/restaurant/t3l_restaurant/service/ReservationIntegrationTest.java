@@ -39,6 +39,7 @@ import t3l.restaurant.t3l_restaurant.repository.UserAccountRepository;
 @AutoConfigureMockMvc
 class ReservationIntegrationTest {
   @Autowired ReservationService service;
+  @Autowired ReservationSchedule schedule;
   @Autowired ReservationRepository reservations;
   @Autowired RestaurantTableRepository tables;
   @Autowired TransactionTemplate transaction;
@@ -52,7 +53,7 @@ class ReservationIntegrationTest {
 
   @BeforeEach
   void chooseUnusedFutureDate() {
-    date = LocalDate.of(2098, 1, 1);
+    date = schedule.today().plusDays(1);
     while (!reservations.findByReservationDateBetweenAndStatusNot(date, date, "CANCELLED").isEmpty()) {
       date = date.plusDays(1);
     }

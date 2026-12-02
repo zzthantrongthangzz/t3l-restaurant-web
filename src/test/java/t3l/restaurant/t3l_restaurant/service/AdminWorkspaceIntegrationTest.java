@@ -404,7 +404,7 @@ class AdminWorkspaceIntegrationTest {
 
   @Test
   void quotesAndBooksTheSelectedTableKindWithoutAnAutomaticVipFallback() throws Exception {
-    for (var kind : java.util.Map.of("SMALL", 4, "MEDIUM", 8, "LARGE", 15, "VIP", 8).entrySet()) {
+    for (var kind : java.util.Map.of("SMALL", 4, "MEDIUM", 8, "LARGE", 15, "VIP", 30).entrySet()) {
       admin(post("/admin/inventory").param("code", "QA-" + kind.getKey()).param("classification", kind.getKey())
           .param("capacity", "10").param("active", "true")).andExpect(redirectedUrl("/admin/inventory"));
       assertEquals(kind.getValue(), jdbc.queryForObject("select capacity from restaurant_tables where code=?", Integer.class,
@@ -418,7 +418,8 @@ class AdminWorkspaceIntegrationTest {
     var bookingFormHtml = mvc.perform(get("/reservations/new").param("date", date).param("guests", "8"))
         .andExpect(status().isOk()).andExpect(content().string(containsString("max=\"15\"")))
         .andExpect(content().string(containsString("Tôi muốn đặt phòng VIP")))
-        .andExpect(content().string(containsString("Tối đa 7 khách · Cọc từ 500.000 đ")))
+        .andExpect(content().string(containsString("Cọc từ 500.000 đ")))
+        .andExpect(content().string(not(containsString("Tối đa 7 khách"))))
         .andReturn().getResponse().getContentAsString();
     var vipInput = java.util.regex.Pattern.compile("<input[^>]+name=\"preferredKind\"[^>]*>").matcher(bookingFormHtml);
     assertTrue(vipInput.find());
@@ -427,24 +428,31 @@ class AdminWorkspaceIntegrationTest {
     jdbc.update("update restaurant_tables set capacity=8 where code='QA-VIP'");
     mvc.perform(post("/reservations/quote").with(csrf()).param("date", date).param("time", "18:00").param("guests", "15"))
         .andExpect(status().isOk()).andExpect(jsonPath("$.deposit").value("300000"));
-    var vipQuote = post("/reservations/quote").with(csrf()).param("date", date).param("time", "18:00").param("preferredKind", "VIP");
     mvc.perform(post("/reservations/quote").with(csrf()).param("date", date).param("time", "18:00")
         .param("guests", "9").param("preferredKind", "VIP"))
         .andExpect(status().isBadRequest()).andExpect(jsonPath("$.field").value("preferredKind"));
     mvc.perform(post("/reservations/quote").with(csrf()).param("date", date).param("time", "18:00")
         .param("guests", "8").param("preferredKind", "UNKNOWN"))
         .andExpect(status().isBadRequest()).andExpect(jsonPath("$.field").value("preferredKind"));
-    mvc.perform(vipQuote.param("guests", "8"))
+    jdbc.update("update restaurant_tables set capacity=30 where code='QA-VIP'");
+    mvc.perform(get("/reservations/new").param("date", date).param("guests", "30"))
+        .andExpect(status().isOk()).andExpect(content().string(containsString("max=\"30\"")))
+        .andExpect(content().string(containsString("max=\"" + schedule.lastBookingDate() + "\"")));
+    mvc.perform(post("/reservations/quote").with(csrf()).param("date", schedule.lastBookingDate().plusDays(1).toString())
+        .param("time", "18:00").param("guests", "30").param("preferredKind", "VIP"))
+        .andExpect(status().isBadRequest()).andExpect(jsonPath("$.field").value("date"));
+    mvc.perform(post("/reservations/quote").with(csrf()).param("date", date).param("time", "18:00")
+        .param("guests", "30").param("preferredKind", "VIP"))
         .andExpect(status().isOk()).andExpect(jsonPath("$.deposit").value("500000"));
     var vipBooking = post("/reservations").with(csrf()).param("date", date).param("time", "18:00")
-        .param("guests", "8").param("_preferredKind", "on").param("preferredKind", "VIP").param("expectedDeposit", "500000")
+        .param("guests", "30").param("_preferredKind", "on").param("preferredKind", "VIP").param("expectedDeposit", "500000")
         .param("guestName", "Khách đặt phòng VIP").param("guestPhone", "0900123456").param("consentAccepted", "true");
     mvc.perform(vipBooking).andExpect(redirectedUrlPattern("/reservations/confirmation?code=*"));
     mvc.perform(vipBooking).andExpect(model().attributeHasFieldErrors("form", "preferredKind"));
     assertEquals("VIP", jdbc.queryForObject("select requested_table_kind from reservations", String.class));
     assertEquals("QA-VIP", jdbc.queryForObject("select t.code from reservations r join restaurant_tables t on t.id=r.table_id", String.class));
     assertEquals(500000, jdbc.queryForObject("select deposit_amount from reservations", Integer.class));
-    assertEquals(8, jdbc.queryForObject("select guest_count from reservations", Integer.class));
+    assertEquals(30, jdbc.queryForObject("select guest_count from reservations", Integer.class));
     jdbc.update("update restaurant_tables set active=false where code in ('QA-LARGE','QA-MEDIUM')");
     mvc.perform(post("/reservations/quote").with(csrf()).param("date", date).param("time", "15:00").param("guests", "8"))
         .andExpect(status().isBadRequest()).andExpect(jsonPath("$.field").value("preferredKind"));
@@ -558,7 +566,8 @@ class AdminWorkspaceIntegrationTest {
   private long reportPayment(int bookingOffset, long shift, LocalDateTime paidAt, String status, String employee,
       String method, int amount, int deposit) {
     var form = booking();
-    form.setDate(form.getDate().plusDays(bookingOffset));
+    form.setDate(schedule.today().plusDays(1 + bookingOffset / 3));
+    form.setTime(LocalTime.of(12 + 2 * (bookingOffset % 3), 0));
     long reservation = bookings.create(form).getId();
     jdbc.update("insert into dining_orders(reservation_id,status,opened_by,opened_at,total_amount) values(?,?,?,?,?)",
         reservation, status, employee, paidAt, amount + deposit);
@@ -586,7 +595,7 @@ class AdminWorkspaceIntegrationTest {
 
   private ReservationForm booking() {
     var form = new ReservationForm();
-    form.setDate(schedule.today().plusDays(5));
+    form.setDate(schedule.lastBookingDate().minusDays(1));
     form.setTime(LocalTime.of(18,0));
     form.setGuests(3);
     form.setGuestName("Khách đặt bàn QA");

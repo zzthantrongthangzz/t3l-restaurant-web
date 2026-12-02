@@ -8,6 +8,7 @@
           reviewing=${#fields.hasErrors('voucherCode') or #fields.hasErrors('consentAccepted') or #fields.hasErrors('expectedDeposit') or bookingResumeReview == true}"
         th:attr="data-start-step=${detailsErrors or missingContact ? 1 : (mealErrors ? 2 : (reviewing ? 3 : 1))},
           data-zone=${bookingZone},
+          data-booking-advance-days=${bookingAdvanceDays},
           data-placeholder=@{/images/menu/dish-placeholder.svg},data-quote-url=@{/reservations/quote}">
       <input type="hidden" name="draft" th:if="${bookingDraft != null}" th:value="${bookingDraft}" />
       <input type="hidden" name="expectedDeposit" th:value="${form.expectedDeposit}" />
@@ -35,7 +36,9 @@
           <section class="checkout-card checkout-visit" aria-label="Lịch hẹn">
             <h3>Lịch hẹn</h3>
             <div class="checkout-fields">
-              <label>Ngày đến <input type="date" th:field="*{date}" th:min="${today}" required /></label>
+              <label>Ngày đến <input type="date" th:field="*{date}" th:min="${today}" th:max="${lastBookingDate}" required />
+                <small th:text="${'Đặt trước tối đa ' + bookingAdvanceDays + ' ngày.'}"></small>
+              </label>
               <label>Giờ đến
                 <select th:field="*{time}" aria-describedby="booking-time-hint" required>
                   <option value="">Chọn giờ đến</option>
@@ -51,8 +54,9 @@
                   <span>Tôi muốn đặt phòng VIP</span>
                 </label>
                 <p class="checkout-muted" id="booking-table-hint"
-                    th:text="${(bookingVipChoice.capacity > 0 ? 'Tối đa ' + bookingVipChoice.capacity + ' khách' : 'Phòng VIP tạm không phục vụ')
-                      + ' · Cọc từ ' + #numbers.formatInteger(bookingVipChoice.minimumDeposit,1,'POINT') + ' đ'}"></p>
+                    th:text="${bookingVipChoice.capacity > 0
+                      ? 'Cọc từ ' + #numbers.formatInteger(bookingVipChoice.minimumDeposit,1,'POINT') + ' đ'
+                      : 'Phòng VIP tạm không phục vụ'}"></p>
               </div>
             </div>
             <p class="checkout-muted" id="booking-time-hint">Chọn giờ đến còn khả dụng.</p>

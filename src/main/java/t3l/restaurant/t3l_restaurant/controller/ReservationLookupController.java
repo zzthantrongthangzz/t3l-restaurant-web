@@ -218,6 +218,7 @@ public class ReservationLookupController {
     int maximum = active.stream().mapToInt(t -> t.getCapacity()).max().orElse(TableKind.MAX_CAPACITY);
     model.addAttribute("maxGuests", Math.min(TableKind.MAX_CAPACITY, maximum));
     model.addAttribute("today", schedule.today());
+    model.addAttribute("lastBookingDate", schedule.lastBookingDate());
     model.addAttribute("timeSlots", schedule.getTimeSlots());
     return deposit.status().payable();
   }

@@ -139,7 +139,7 @@ class ChatWebIntegrationTest {
 
   @Test
   void previewsAvailabilityAndPrefillsExistingFormWithoutCreatingReservation() throws Exception {
-    var date = schedule.today().plusDays(10);
+    var date = schedule.lastBookingDate();
     var slot = schedule.getOpeningTime();
     var table = new RestaurantTable();
     table.configure("CHAT-QA", "Phòng chính", "Chuẩn", 20, true);
@@ -192,7 +192,7 @@ class ChatWebIntegrationTest {
     table.configure("CHAT-OCCUPIED", "Phòng riêng", "Chuẩn", 22, true);
     tables.save(table);
     var form = new ReservationForm();
-    form.setDate(schedule.today().plusDays(12));
+    form.setDate(schedule.lastBookingDate());
     form.setTime(schedule.getOpeningTime());
     form.setGuests(19);
     form.setGuestName("Bảo mật");
@@ -264,7 +264,7 @@ class ChatWebIntegrationTest {
     mvc.perform(post("/chat/messages").session(session).with(identity).with(csrf()).header("X-Chat-Choice", menu)
         .contentType(MediaType.APPLICATION_JSON).content("{\"text\":\"Chọn thực đơn\"}")).andExpect(status().isConflict());
 
-    var day = schedule.today().plusDays(8);
+    var day = schedule.lastBookingDate();
     var start = prompt(session, buyer, "Đặt bàn VIP ngày " + day + " lúc 18h");
     assertThat(start.has("tables")).isFalse();
     assertThat(start.path("booking").has("table")).isFalse();

@@ -37,6 +37,16 @@ class ReservationScheduleTest {
   }
 
   @Test
+  void permitsTheThirdDayAndRejectsTheFourthDay() {
+    assertEquals(LocalDate.of(2030, 1, 4), schedule.lastBookingDate());
+    assertDoesNotThrow(() -> schedule.validateAndGetEnd(form("2030-01-04", "18:00")));
+    var error = assertThrows(BookingException.class,
+        () -> schedule.validateAndGetEnd(form("2030-01-05", "18:00")));
+    assertEquals("date", error.getField());
+    assertTrue(schedule.futureSlots(LocalDate.of(2030, 1, 5), schedule.rules()).isEmpty());
+  }
+
+  @Test
   void rejectsOffGridTimesAndArrivalsThatExceedClosing() {
     for (String time : new String[] {"09:30", "18:15", "18:00:01", "20:30", "23:00"}) {
       assertThrows(BookingException.class,

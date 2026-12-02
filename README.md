@@ -50,7 +50,7 @@ Spring Security dùng **session và CSRF** cho form web. Các API trong `/api/**
 
 ### Quy định nghiệp vụ
 
-- **Đặt bàn.** Hệ thống mặc định tự xếp bàn thường. Khách có thể chọn **Tôi muốn đặt phòng VIP** để chỉ tìm phòng VIP còn trống và đủ chỗ. Hệ thống kiểm tra lịch trùng và giữ bàn trong giao dịch. Dữ liệu mẫu có bàn nhỏ 4 chỗ, bàn vừa 8 chỗ, bàn lớn 15 chỗ và phòng VIP 8 chỗ.
+- **Đặt bàn.** Nhận yêu cầu từ hôm nay đến hết ngày thứ ba tiếp theo theo giờ nhà hàng, tối đa 30 khách mỗi lượt. Hệ thống mặc định tự xếp bàn thường. Khách có thể chọn **Tôi muốn đặt phòng VIP** để tìm phòng VIP còn trống và đủ chỗ. Hệ thống kiểm tra lịch trùng và giữ bàn trong giao dịch. Dữ liệu mẫu có bàn nhỏ 4 chỗ, bàn vừa 8 chỗ, bàn lớn 15 chỗ và phòng VIP 30 chỗ.
 - **Tiền cọc.** Cọc là mức lớn hơn giữa cọc tối thiểu theo loại bàn và 70% tiền món đặt trước sau giảm giá, làm tròn lên đến đồng. Bàn lớn tối thiểu 300.000 đ, VIP 500.000 đ. Bàn nhỏ/vừa chỉ có cọc khi đặt kèm món. Khách tới trực tiếp do nhân viên tiếp nhận được miễn cọc. Khi đối soát thủ công, mặc định khách có tối đa 120 phút để gửi mã giao dịch và nhân viên có tối đa 120 phút để kiểm tra. Cả hai mốc không vượt quá giờ đặt.
 - **Hủy, hoàn và khấu trừ.** Mặc định hủy trước ít nhất 24 giờ hoàn 100%, hủy muộn hoàn 50%, không đến hoàn 0%. Khi nhà hàng hủy, hệ thống ghi nhận khoản phải hoàn theo chính sách. Nhân viên thực hiện chuyển hoàn rồi ghi kết quả vào hệ thống. Cọc đã thu được đối trừ khi thanh toán. Các tham số thay đổi qua biến `DEPOSIT_*`.
 - **Ca làm và hóa đơn.** Nhân viên có ca mở để nhận bàn hoặc thu tiền. Đơn giữ giá từng dòng món. Sau khi chốt và thu đủ tiền, hệ thống ghi thanh toán, hoàn tất lượt và giải phóng bàn.
@@ -186,7 +186,7 @@ Docker Compose nạp dữ liệu khi tạo volume mới. MySQL dùng ba file ch�
 | File | Nội dung |
 | --- | --- |
 | [`01_schema_seed.sql`](database/mysql/01_schema_seed.sql) | Tạo trực tiếp schema hiện tại, gồm bảng, khóa ngoại, index và trigger bảo vệ nhật ký. |
-| [`04_menu_catalog_seed.sql`](database/mysql/04_menu_catalog_seed.sql) | Nạp 54 món kèm ảnh, danh mục và 24 bàn/phòng. Bốn phòng VIP có 8 chỗ/phòng ngay khi nạp. |
+| [`04_menu_catalog_seed.sql`](database/mysql/04_menu_catalog_seed.sql) | Nạp 54 món kèm ảnh, danh mục và 24 bàn/phòng. Bốn phòng VIP có 30 chỗ/phòng ngay khi nạp. |
 | [`22a_demo_accounts.sql`](database/mysql/22a_demo_accounts.sql) | Tài khoản BUYER, STAFF và ADMIN. Chỉ được nạp bởi Compose thực hành. |
 | [`23_operating_data.sql`](database/mysql/23_operating_data.sql) | Nạp đặt bàn, món, hóa đơn, ca làm, voucher, liên hệ, tracking và nhật ký có liên kết. Các mốc ngày giờ được tính lúc khởi tạo. |
 
@@ -202,10 +202,12 @@ docker compose -f docker-compose.demo.yml exec mysql mysql -uroot -p --default-c
 SHOW COLUMNS FROM reservations LIKE 'requested_table_kind';
 -- Chỉ chạy ALTER TABLE nếu cột chưa có.
 ALTER TABLE reservations ADD COLUMN requested_table_kind varchar(10) DEFAULT NULL;
-UPDATE restaurant_tables SET capacity = 8
-WHERE capacity <> 8 AND (table_kind = 'VIP' OR (NULLIF(table_kind, '') IS NULL AND LOWER(table_type) LIKE '%vip%'));
+UPDATE restaurant_tables SET capacity = 30
+WHERE capacity <> 30 AND (table_kind = 'VIP' OR (COALESCE(table_kind, '') = '' AND LOWER(table_type) LIKE '%vip%'));
 SELECT code, capacity FROM restaurant_tables WHERE table_kind = 'VIP' ORDER BY code;
 ```
+
+Lệnh cập nhật sức chứa cũng có trong [`37_vip_capacity_30.sql`](database/mysql/37_vip_capacity_30.sql).
 
 Với volume MySQL sử dụng `ddl-auto=validate`, kiểm tra các cột hoàn tiền và chạy lệnh nâng cấp nếu bảng chưa có chúng.
 

@@ -78,6 +78,7 @@ class CustomerAccountIntegrationTest {
   @Autowired PasswordEncoder passwords;
   @Autowired JdbcTemplate jdbc;
   @Autowired ObjectMapper objectMapper;
+  @Autowired ReservationSchedule schedule;
   @MockBean JavaMailSender mail;
   @MockBean(name = "applicationTaskExecutor") AsyncTaskExecutor executor;
 
@@ -278,12 +279,12 @@ class CustomerAccountIntegrationTest {
     String draft = bookingDraft(bookingSession, owner);
     mvc.perform(post("/reservations").session(bookingSession).with(signedIn).with(csrf()).param("draft", draft)
         .param("guestName", "Khách T3L")
-        .param("guestPhone", "0901234567").param("date", "2098-09-05").param("time", "18:00")
+        .param("guestPhone", "0901234567").param("date", schedule.today().plusDays(1).toString()).param("time", "18:00")
         .param("guests", "2").param("consentAccepted", "true"))
         .andExpect(status().is3xxRedirection());
     var booking = bookings.findByCustomerIdOrderByReservationDateAscReservationTimeAscIdAsc(owner.getId()).getFirst();
     mvc.perform(post("/reservations").session(bookingSession).with(signedIn).with(csrf()).param("draft", draft)
-        .param("date", "2098-09-05").param("time", "18:00").param("guests", "2").param("consentAccepted", "true"))
+        .param("date", schedule.today().plusDays(1).toString()).param("time", "18:00").param("guests", "2").param("consentAccepted", "true"))
         .andExpect(redirectedUrl("/reservations/new")).andExpect(flash().attributeExists("bookingNotice"));
     assertEquals(1, bookings.findByCustomerIdOrderByReservationDateAscReservationTimeAscIdAsc(owner.getId()).size());
     mvc.perform(get("/account/reservations").with(signedIn)).andExpect(content().string(containsString(booking.getCode())));
@@ -554,7 +555,7 @@ class CustomerAccountIntegrationTest {
     Long tableId = jdbc.queryForObject("select id from restaurant_tables where code='REGISTER-QA-TABLE'", Long.class);
     var session = new MockHttpSession();
     String draft = (String) mvc.perform(get("/reservations/new").session(session)
-        .param("date", "2098-12-17").param("time", "18:00").param("guests", "3").param("tableId", tableId.toString()))
+        .param("date", schedule.today().plusDays(1).toString()).param("time", "18:00").param("guests", "3").param("tableId", tableId.toString()))
         .andExpect(status().isOk()).andReturn().getModelAndView().getModel().get("bookingDraft");
     String target = "/reservations/new?draft=" + draft;
     mvc.perform(get("/register").session(session).param("returnTo", target))
@@ -584,7 +585,7 @@ class CustomerAccountIntegrationTest {
     accounts.saveAndFlush(customer);
 
     var session = new MockHttpSession();
-    String date = "2098-12-18";
+    String date = schedule.today().plusDays(2).toString();
     String draft = (String) mvc.perform(get("/reservations/new").session(session)
         .param("date", date).param("time", "18:00").param("guests", "2").param("tableId", tableId.toString()))
         .andExpect(status().isOk()).andReturn().getModelAndView().getModel().get("bookingDraft");
@@ -740,7 +741,7 @@ class CustomerAccountIntegrationTest {
     jdbc.update("insert into restaurant_tables(code, table_type, capacity, active) values (?, ?, ?, ?)",
         "GOOGLE-QA-VIP", "Phòng VIP", 8, true);
     var session = new MockHttpSession();
-    String date = "2098-12-09";
+    String date = schedule.lastBookingDate().toString();
     Long tableId = jdbc.queryForObject("select id from restaurant_tables where code='GOOGLE-QA-TABLE'", Long.class);
     jdbc.update("insert into dishes(name,description,price,category_name,available) values (?,?,?,'Món chính',true)",
         "Món giỏ Google QA", "", 100000);

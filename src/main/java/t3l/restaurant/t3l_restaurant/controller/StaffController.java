@@ -652,6 +652,7 @@ public class StaffController {
     model.addAttribute("tableOptions", activeTables);
     model.addAttribute("timeSlots", schedule.getTimeSlots());
     model.addAttribute("today", schedule.today());
+    model.addAttribute("lastBookingDate", schedule.lastBookingDate());
   }
 
   private String invalid(RedirectAttributes redirect, String path, BindingResult errors) {

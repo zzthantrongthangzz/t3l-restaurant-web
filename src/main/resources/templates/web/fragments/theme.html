@@ -17,14 +17,14 @@
     <th:block th:unless="${themeOnly}">
       <script defer th:src="@{/js/navigation.js(v=staff-pos)}"></script>
       <script async sec:authorize="isAnonymous() or hasRole('BUYER')"
-              th:src="@{/js/tracking.js(v=analytics)}" th:attr="data-endpoint=@{/tracking/}"></script>
+              th:src="@{/js/tracking.js(v=privacy-choice)}" th:attr="data-endpoint=@{/tracking/}"></script>
     </th:block>
   </th:block>
   <th:block th:fragment="assets">
     <link rel="stylesheet" th:href="@{/css/theme.css}" />
     <th:block th:unless="${themeOnly}">
       <link rel="stylesheet" th:href="@{/css/customer-menu.css}" />
-      <link rel="stylesheet" th:href="@{/css/navigation.css}" />
+      <link rel="stylesheet" th:href="@{/css/navigation.css(v=privacy-choice)}" />
       <link rel="stylesheet" sec:authorize="isAnonymous() or hasAnyRole('BUYER', 'ADMIN')" th:if="${hideChat != true}" th:href="@{/css/chatbox.css(v=message-colors)}" />
     </th:block>
     <script defer th:src="@{/js/theme.js}"></script>

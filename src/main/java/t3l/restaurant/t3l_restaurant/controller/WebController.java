@@ -238,18 +238,19 @@ public class WebController {
     var today = reservationSchedule.today();
     var requestedDate = date == null ? form.getDate() : date;
     boolean pastDate = requestedDate != null && requestedDate.isBefore(today);
-    form.setDate(requestedDate == null || pastDate ? today : requestedDate);
+    boolean beyondWindow = requestedDate != null && requestedDate.isAfter(reservationSchedule.lastBookingDate());
+    form.setDate(requestedDate == null || pastDate ? today : beyondWindow ? null : requestedDate);
     if (guests != null) form.setGuests(guests);
     form.setGuests(form.getGuests() == null ? 2 : Math.clamp(form.getGuests(), 1, TableKind.MAX_CAPACITY));
     if (time != null) form.setTime(time);
     form.setTableId(null);
 
     var rules = reservationSchedule.rules();
-    var slots = reservationSchedule.futureSlots(form.getDate(), rules);
-    if (pastDate || !slots.contains(form.getTime())) {
-      if (form.getTime() != null || pastDate) {
-        model.addAttribute("bookingNotice", "Khung giờ đã chọn không còn khả dụng. Vui lòng chọn lại.");
-      }
+    if (pastDate || beyondWindow || (form.getTime() != null
+        && !reservationSchedule.futureSlots(form.getDate(), rules).contains(form.getTime()))) {
+      model.addAttribute("bookingNotice", beyondWindow
+          ? "Vui lòng chọn ngày đến trong " + ReservationSchedule.MAX_ADVANCE_DAYS + " ngày tới."
+          : "Khung giờ đã chọn không còn khả dụng. Vui lòng chọn lại.");
       form.setTime(null);
     }
     if (customer != null) {
@@ -438,6 +439,8 @@ public class WebController {
     model.addAttribute("bookingDraft", draft);
     model.addAttribute("bookingProfileMissing", customer != null && customers.needsBookingProfile(customer));
     model.addAttribute("today", reservationSchedule.today());
+    model.addAttribute("lastBookingDate", reservationSchedule.lastBookingDate());
+    model.addAttribute("bookingAdvanceDays", ReservationSchedule.MAX_ADVANCE_DAYS);
     model.addAttribute("timeSlots", rules.slots());
     var tableChoices = reservationService.websiteTableChoices();
     model.addAttribute("bookingVipChoice", tableChoices.stream().filter(choice -> choice.kind() == TableKind.VIP).findFirst().orElseThrow());

@@ -29,6 +29,7 @@ window.t3lPage.register(({ signal, state }) => {
   const timeHint = form.querySelector('#booking-time-hint');
   const availability = form.querySelector('#booking-availability');
   const defaultTimeHint = timeHint.textContent;
+  const advanceDays = Number(form.dataset.bookingAdvanceDays);
   const restaurantClock = new Intl.DateTimeFormat('en-GB', {
     timeZone: form.dataset.zone, year: 'numeric', month: '2-digit', day: '2-digit',
     hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
@@ -59,6 +60,10 @@ window.t3lPage.register(({ signal, state }) => {
     const today = `${parts.year}-${parts.month}-${parts.day}`;
     const now = `${parts.hour}:${parts.minute}`;
     date.min = today;
+    if (Number.isInteger(advanceDays)) {
+      const lastDay = new Date(Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day) + advanceDays));
+      date.max = lastDay.toISOString().slice(0, 10);
+    }
     for (const option of time.options) {
       option.disabled = !!option.value && date.value === today && option.value <= now;
     }
